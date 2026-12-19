@@ -174,6 +174,8 @@ its error toast.
 
 Unsafe cursor values fail the request before the stream opens: control characters or values longer than 128 characters return `400` with `{ "error": "Invalid lastEventId" }`. A bounded but invalid cursor instead opens the stream and emits `replay_gap` with `reason: "invalid_cursor"`. A well-formed cursor that is no longer available in the replay buffer emits `replay_gap` with `reason: "cursor_unavailable"`. In both replay-gap cases the event is sent with an empty SSE `id:` so the browser resets its native last-event-id state.
 
+The server ends a stream whose client stops reading. When one more event would leave more than about 16 MB waiting for that connection, the server closes it instead of queueing the event; a connection with nothing waiting still gets any single event, however large. A client that reconnects with its last event id gets the missed events from the replay buffer, or a `replay_gap` when they are no longer there.
+
 > [!NOTE]
 > **Current behavior.** On the first `open` after a reload with a stored
 > cursor, the browser refreshes the affected ticket caches but keeps the cursor
