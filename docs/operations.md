@@ -100,21 +100,26 @@ promise that unknown descendants have exited.
 
 A daemon that cannot confirm its owned OpenCode process
 stopped stays alive, keeps its ownership records, and accepts another stop
-request. The stop command reports incomplete cleanup instead of forcing an
-exit after an accepted shutdown request. A new daemon cannot take its place
-while that ownership remains unresolved.
+request. A new daemon cannot take its place while that ownership remains
+unresolved.
 On Windows, the OpenCode leader exiting is not enough: `taskkill /T` must
 complete successfully before LoopTroop releases the owned process tree and
 its records.
-If HTTP has already closed, the daemon retries runtime cleanup internally;
-a later CLI stop does not force-kill that pending generation. Stale-state
-cleanup also leaves its pending ownership record intact. Once a daemon has
-recorded that shutdown is pending, `looptroop stop` waits longer, within a
+If HTTP has already closed, the daemon retries runtime cleanup internally.
+Stale-state cleanup leaves its pending ownership record intact. Once a daemon
+has recorded that shutdown is pending, `looptroop stop` waits longer, within a
 fixed limit, for that retry to finish. This keeps a slow Windows `taskkill`
 retry from being reported as incomplete cleanup just before the daemon clears
-its records.
-Shutdown closes live browser event streams before waiting for HTTP requests
-to finish, so an open LoopTroop tab does not hold the daemon open.
+its records. A daemon still alive when that limit runs out is stuck rather
+than slow. On Windows, `stop` then checks that the process is still that
+daemon, ends its whole process tree with `taskkill /T /F`, and clears
+`daemon.json` and `daemon.lock`. Elsewhere it reports incomplete cleanup and
+keeps the records, because Git and `gh` children run in their own process
+groups, which stopping the daemon cannot reach.
+Shutdown closes live browser event streams first, then gives HTTP requests
+still in flight three seconds to finish before it closes their connections.
+Neither an open LoopTroop tab nor a client that stopped reading a response
+can hold the daemon open.
 
 If startup itself fails after launching OpenCode, its retained cleanup record
 blocks a later start until `looptroop stop` confirms the owned process tree is
