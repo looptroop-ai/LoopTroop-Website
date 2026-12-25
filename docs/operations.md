@@ -120,6 +120,10 @@ Shutdown closes live browser event streams first, then gives HTTP requests
 still in flight three seconds to finish before it closes their connections.
 Neither an open LoopTroop tab nor a client that stopped reading a response
 can hold the daemon open.
+Setup, final-test, and hook commands are stopped with everything they started.
+A ticket that was working keeps its status and continues at the next start. A
+request that is still waiting for a model gets three and a half seconds, then
+the daemon exits without it.
 
 If startup itself fails after launching OpenCode, its retained cleanup record
 blocks a later start until `looptroop stop` confirms the owned process tree is
