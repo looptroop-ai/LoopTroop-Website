@@ -159,7 +159,7 @@ Every release publishes an executable for macOS (Apple silicon), Linux (x64 and
 arm64) and Windows (x64) on the
 [releases page](https://github.com/looptroop-ai/LoopTroop/releases/latest).
 
-Standalone release archives are built with Node `v26.9.0`'s native
+Standalone release archives are built with Node `v26.15.1`'s native
 `--build-sea` builder and carry that runtime in the executable, so they do not
 need Node on the host to run. This embedded runtime is separate from the
 application floor: application and package channels need Node `24.21.0` or
