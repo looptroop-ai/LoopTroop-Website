@@ -9,8 +9,10 @@ Welcome to LoopTroop! This guide takes you from zero to your first AI-driven dev
 
 Two things every channel needs, because none of them install it for you:
 
-- **[OpenCode](https://opencode.ai)** v1 or v2, with a configured provider and
-  an available model.
+- **[OpenCode](https://opencode.ai)** 2.2.6 or newer, with a configured provider
+  and an available model. Install it with `npm install -g @opencode/cli` or
+  `curl -fsSL https://opencode.ai/v2/install | bash`. To move from OpenCode 1,
+  run `opencode upgrade --major`.
 - A local git repository with an `origin` pointing to GitHub.
 
 **Everything else depends on how you install it.** Homebrew and Scoop bring

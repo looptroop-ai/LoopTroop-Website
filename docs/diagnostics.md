@@ -61,23 +61,25 @@ full reset steps. The `npm` check reports the version it finds and does not hold
 a floor.
 
 **Versions are shown against the newest published one:** `v26.7.0 (latest
-v27.1.0)` for LoopTroop, Node, npm and the OpenCode CLI. For OpenCode,
-Doctor checks the package for the installed major (`opencode-ai` for v1,
-`@opencode/cli` for v2), so it does not suggest a major-version change. Node
-works the same way: Doctor reads nodejs.org's release list and shows the newest
-release of the major line you run, so a 24.x Node is compared with the newest
-24.x. When the
+v27.1.0)` for LoopTroop, Node, npm and the OpenCode CLI. For OpenCode, Doctor
+reads the newest `@opencode/cli` release. For Node, it reads nodejs.org's
+release list and shows the newest release of the major line you run, so a 24.x
+Node is compared with the newest 24.x. When the
 latest lookup is unavailable, the report says `latest unknown` instead of
 stalling the rest of Doctor. The LoopTroop version is emphasized when it is
 behind, because it is the one this machine can act on directly. These lookups
 are cached for fifteen minutes, failures included, and never delay the local
 checks.
 
-The `opencode` check reports the authenticated server protocol and version. If
+The `opencode cli` check fails for any version older than 2.2.6 and names the
+upgrade command: `opencode upgrade`, or `opencode upgrade --major` from
+OpenCode 1. It only warns when a supported OpenCode server that LoopTroop did not
+start already answers, because LoopTroop does not run the CLI then.
+
+The `opencode` check reports the server version. If
 authentication fails, the detail says whether LoopTroop had no password to send
 or sent one the server rejected, and the remedy tells you to set
-`OPENCODE_PASSWORD` to that server's password (plus `OPENCODE_SERVER_USERNAME`
-for a v1 server whose user is not `opencode`), or to remove the OpenCode
+`OPENCODE_PASSWORD` to that server's password, or to remove the OpenCode
 address you set so LoopTroop starts its own. When a running daemon's health
 check succeeds, Doctor includes the OpenCode base URL recorded by that daemon in
 the check detail, and says so when LoopTroop moved its OpenCode off a default
@@ -426,8 +428,8 @@ reconstructed error is available, the view says that it matched records by phase
 and time and labels a reconstructed failure time as approximate. If a phase or
 usable end time is missing, the view says that matching records are unavailable.
 The server applies known bounds before selecting the five records, so
-newer activity cannot hide earlier evidence. OpenCode native records use either
-`time` or `timestamp` for their recorded time. Missing metadata, absent records, and log-read failures are explicit;
+newer activity cannot hide earlier evidence. OpenCode native records take their
+recorded time from `timestamp`. Missing metadata, absent records, and log-read failures are explicit;
 a failed read offers **Retry loading debug records**. Technical details does not
 page through older records. Use the separate phase log's **Debug** view for the
 complete history.
@@ -542,9 +544,9 @@ recovery in that case.
 
 ### 3.1 OpenCode Provider Error Enrichment
 
-OpenCode sometimes streams only `Provider returned error` even though its local log contains the exact provider failure. LoopTroop best-effort correlates those generic stream errors with recent OpenCode log files by `session.id` and replaces the generic summary with a sanitized provider summary when a match exists. The diagnostic reader considers the ten newest candidate files and at most 5 MiB from each by default; complete DEBUG/history reads use a separate uncapped path.
+A provider failure during a turn arrives with OpenCode's error type, HTTP status and response body, and LoopTroop records those. When a prompt request fails with only `Provider returned error`, or OpenCode's retry budget runs out, LoopTroop also searches recent OpenCode log files for the same session ID and attaches a sanitized provider summary when it finds one. The diagnostic reader considers the ten newest candidate files and at most 5 MiB from each by default; complete DEBUG/history reads use a separate uncapped path.
 
-The enrichment keeps only compact diagnostic fields such as HTTP status, retryability, provider/model identity, request model, provider error type/title/message, and a short response-body preview. It does **not** persist prompt bodies, raw request payloads, headers, cookies, authorization values, or URL query strings.
+The enrichment takes the error name and message from the `cause` field of an `ERROR` log line. It does **not** persist prompt bodies, raw request payloads, headers, cookies, authorization values, or URL query strings.
 
 - Managed local OpenCode: LoopTroop checks the default local OpenCode log directory.
 - External or nonstandard OpenCode: set `LOOPTROOP_OPENCODE_LOG_DIR` to the log directory.

@@ -5,7 +5,7 @@
 
 LoopTroop uses OpenCode as the model-execution layer, but it wraps that layer heavily so ticket state, retries, approvals, and recovery remain durable outside any one model transcript.
 
-LoopTroop detects the authenticated OpenCode server protocol and uses the matching live transport. v1 keeps its SDK transport; v2 uses LoopTroop's runtime HTTP transport and adds no OpenCode SDK dependency. The in-process mock adapter is available for tests and offline development.
+LoopTroop calls the OpenCode 2 HTTP API directly, with no OpenCode SDK dependency, and requires OpenCode 2.2.6 or newer. Before use it checks the server with one `GET /api/info` request. The in-process mock adapter is available for tests and offline development.
 
 > [!NOTE]
 > **Current behavior.** The step-cap/root-configuration recovery in §6.1
@@ -17,7 +17,7 @@ LoopTroop detects the authenticated OpenCode server protocol and uses the matchi
 
 | Area | Modules | Responsibility |
 | --- | --- | --- |
-| Adapter bootstrap | `server/opencode/adapter.ts`, `connection.ts`, `v1Transport.ts`, `v2Transport.ts`, `factory.ts`, `mockAdapter.ts`, `runtimeConfig.ts`, `types.ts` | Detect the authenticated server protocol, resolve the base URL, apply auth headers, and expose the typed OpenCode surface |
+| Adapter bootstrap | `server/opencode/adapter.ts`, `connection.ts`, `v2Transport.ts`, `factory.ts`, `mockAdapter.ts`, `runtimeConfig.ts`, `types.ts` | Check the server version, resolve the base URL, apply auth headers, and expose the typed OpenCode surface |
 | Session lifecycle | `server/opencode/sessionCreation.ts`, `sessionManager.ts`, `sessionContinuation.ts`, `permissions.ts` | Retry session creation, persist ownership in the project DB, manage reconnect/completion/abandonment, and decide whether Continue may reuse a preserved session |
 | Prompt execution | `server/opencode/contextBuilder.ts`, `toolPolicy.ts`, `assistantMessageAnalysis.ts`, `server/workflow/runOpenCodePrompt.ts` | Build phase context, apply tool restrictions, stream prompt events, reconcile streamed output with durable assistant messages, and produce attempt metadata |
 | Catalog and selection | `server/opencode/providerCatalog.ts`, `modelValidation.ts` | Discover OpenCode models, normalize provider-catalog responses, and validate saved model selections against connected providers |
@@ -53,16 +53,16 @@ The `OpenCodeAdapter` interface currently exposes:
 | `replyQuestion()` | Answer a pending request |
 | `rejectQuestion()` | Reject a pending request |
 | `abortSession()` | Abort a remote session |
-| `deleteSession()` | Delete a remote session; optional for custom adapters, implemented by both live transports and the mock adapter |
+| `deleteSession()` | Delete a remote session; optional for custom adapters, implemented by the live transport and the mock adapter |
 | `assembleBeadContext()` | Build bead-context prompt parts |
 | `assembleCouncilContext()` | Build council prompt parts |
 | `checkHealth()` | Health and availability check |
 
-`getOpenCodeAdapter()` returns a singleton. In live mode it detects OpenCode v1 or v2 from the authenticated server API. v2 uses LoopTroop's HTTP transport; v1 uses the retained `@opencode-ai/sdk` transport. Mock mode returns `MockOpenCodeAdapter`, which also supplies a mock health result and provider catalog for the rest of the app.
+`getOpenCodeAdapter()` returns a singleton. In live mode it returns `OpenCodeHttpAdapter`, which uses LoopTroop's HTTP transport. Mock mode returns `MockOpenCodeAdapter`, which also supplies a mock health result and provider catalog for the rest of the app.
 
-Assistant conversations use dedicated sessions outside ticket-phase ownership. Session creation and each prompt limit read, list, and glob tools to prepared evidence and deny external directories. Grep and other tools are denied because OpenCode checks grep permissions against the search expression instead of the file path. OpenCode v1 confirms the requested rules at creation and after updates, where it appends new rules to the existing policy. OpenCode v2 reads the session back after a permission update. Missing or changed rules stop prompt dispatch with upgrade guidance. Closing a temporary conversation confirms that its active answer stopped, deletes its OpenCode session, and removes its local metadata. Confirmed missing sessions count as already deleted; other deletion failures retain the metadata for retry. Saved conversations keep their OpenCode transcripts. Idle saved tabs owned by the current daemon can be archived while OpenCode is offline; tabs from an earlier daemon run require a stop confirmation. Deleted ticket and project scopes use separate retry receipts. See [Assistant Chat routes](api-reference.md#assistant-chat-routes).
+Assistant conversations use dedicated sessions outside ticket-phase ownership. Session creation and each prompt limit the read and glob tools to prepared evidence and deny external directories. Grep and other tools are denied because OpenCode checks grep permissions against the search expression instead of the file path. LoopTroop reads the session back after a permission update. Missing or changed rules stop prompt dispatch with upgrade guidance. Closing a temporary conversation confirms that its active answer stopped, deletes its OpenCode session, and removes its local metadata. Confirmed missing sessions count as already deleted; other deletion failures retain the metadata for retry. Saved conversations keep their OpenCode transcripts. Idle saved tabs owned by the current daemon can be archived while OpenCode is offline; tabs from an earlier daemon run require a stop confirmation. Deleted ticket and project scopes use separate retry receipts. See [Assistant Chat routes](api-reference.md#assistant-chat-routes).
 
-Requests use Basic auth when a nonblank password is configured. v2 fixes the username to `opencode`; it uses `OPENCODE_PASSWORD` when that variable is nonblank, otherwise `OPENCODE_SERVER_PASSWORD`, preserving the supplied v2 password exactly. v1 uses `OPENCODE_SERVER_USERNAME` and `OPENCODE_SERVER_PASSWORD`, with `opencode` as the default username. Prompt dispatch passes OpenCode options such as `model`, `agent`, and `variant`. Tool access is controlled by LoopTroop's ordered session permission policy immediately before dispatch.
+Requests use Basic auth when a nonblank password is configured. The username is always `opencode`. LoopTroop uses `OPENCODE_PASSWORD` when that variable is nonblank, otherwise `OPENCODE_SERVER_PASSWORD`, preserving the supplied password exactly. Prompt dispatch passes OpenCode options such as `model`, `agent`, and `variant`. Tool access is controlled by LoopTroop's ordered session permission policy immediately before dispatch.
 
 Session creation, exact session lookup, session listing, and message reads accept `AbortSignal`s and are wrapped with bounded transport-operation timeouts. Session creation also runs through a shared retry wrapper: after the initial failure, LoopTroop waits 1 s, 3 s, and 7 s before the three retry attempts. Each failed create attempt collects lightweight OpenCode health diagnostics, but the health probe is diagnostic-only and never replaces the actual session-create result.
 
@@ -111,7 +111,7 @@ their phase and time bounds before the five-record page is selected. Native
 session ownership is discovered first within the selected ticket, phase,
 attempt, and bead scope. An earlier ownership record can identify native errors
 inside the window; foreign sessions and out-of-window records stay excluded.
-Native OpenCode records accept both `time` and `timestamp` fields and retain a sanitized
+Native OpenCode records take their time from the `timestamp` field and retain a sanitized
 copy of their original log line in structured `rawLine` data when available.
 Cookie redaction keeps unambiguous neighboring log fields and valid structured
 formatting while removing actual cookie secrets.
@@ -126,7 +126,7 @@ persistence and mirroring choices. Readiness probe event copies are also sanitiz
 before other log views are derived from them.
 The completed doctor report is sanitized separately before check logs and artifact storage.
 
-LoopTroop creates sessions with a session-scoped allow-all permission rule, then refreshes the complete policy before every prompt so reused sessions cannot retain a previous phase's restrictions. If the connected OpenCode server is too old to support session-scoped permissions, session creation or policy application fails with an explicit upgrade message instead of silently degrading behavior.
+LoopTroop creates sessions with a session-scoped allow-all permission rule, then refreshes the complete policy before every prompt so reused sessions cannot retain a previous phase's restrictions. LoopTroop reads the session back after each update; if the rules are missing or changed, the prompt stops with a message to upgrade OpenCode.
 
 ## 3. Base URL And Modes
 
@@ -134,16 +134,14 @@ LoopTroop creates sessions with a session-scoped allow-all permission rule, then
 | --- | --- |
 | `LOOPTROOP_OPENCODE_BASE_URL` | Base URL for the OpenCode server; defaults to `http://127.0.0.1:4096`. Left unset, an installed daemon starts its own OpenCode on the next free port when that address is held by a server it cannot use. An address you set is never moved |
 | `LOOPTROOP_OPENCODE_MODE=mock` | Use the mock adapter instead of a live OpenCode transport |
-| `LOOPTROOP_OPENCODE_PERMISSION_MODE=inherit` | Do not override the OpenCode server permission mode during `npm run dev`; by default LoopTroop starts its managed OpenCode server with `OPENCODE_PERMISSION='"allow"'` |
-| `LOOPTROOP_OPENCODE_LOGS=all` | Direct watcher fallback for `npm run dev:opencode`; when it starts a managed server, logging flags are selected from the resolved CLI's `serve --help` output |
+| `LOOPTROOP_OPENCODE_LOGS=all` | Direct watcher fallback for `npm run dev:opencode`; when it starts a managed server, it adds `--print-logs` so the logs appear in the terminal |
 | `LOOPTROOP_OPENCODE_LOG_DIR` | Optional OpenCode log directory used to enrich generic provider errors from an external or nonstandard OpenCode server |
-| `OPENCODE_PASSWORD` | v2 Basic auth password; takes precedence when nonblank and is passed exactly as provided |
-| `OPENCODE_SERVER_USERNAME` | v1 Basic auth username; defaults to `opencode`. v2 always uses `opencode` |
-| `OPENCODE_SERVER_PASSWORD` | v1 Basic auth password and v2 fallback when `OPENCODE_PASSWORD` is blank or unset |
+| `OPENCODE_PASSWORD` | Basic auth password (the username is always `opencode`); takes precedence when nonblank and is passed exactly as provided |
+| `OPENCODE_SERVER_PASSWORD` | Fallback when `OPENCODE_PASSWORD` is blank or unset |
 
-The backend keeps these passwords to authenticate OpenCode requests. Project and tool subprocesses, and the development web process, do not inherit `OPENCODE_PASSWORD` or `OPENCODE_SERVER_PASSWORD`; the managed OpenCode server receives the configured aliases it needs. When the development stack starts a managed server and neither password variable has a nonblank value, LoopTroop generates an ephemeral password for the backend and server. The standalone OpenCode launcher prints a new password for manual sharing and never prints configured passwords. For an external server, configure matching credentials. Set `OPENCODE_PASSWORD` for v2, or `OPENCODE_SERVER_PASSWORD` and optionally `OPENCODE_SERVER_USERNAME` for v1. An OpenCode v2 `opencode serve` started without `OPENCODE_PASSWORD` makes up a new password every time it starts and prints it, so LoopTroop cannot sign in to it. To have LoopTroop use a server you start yourself, give that server and LoopTroop the same `OPENCODE_PASSWORD`. When LoopTroop sends no password and the server asks for one, the error says so: `OpenCode requires a password, and none is configured (HTTP 401).`
+The backend keeps these passwords to authenticate OpenCode requests. Project and tool subprocesses, and the development web process, do not inherit `OPENCODE_PASSWORD` or `OPENCODE_SERVER_PASSWORD`; the managed OpenCode server receives the configured aliases it needs. When the development stack starts a managed server and neither password variable has a nonblank value, LoopTroop generates an ephemeral password for the backend and server. The standalone OpenCode launcher prints a new password for manual sharing and never prints configured passwords. For an external server, set `OPENCODE_PASSWORD` to that server's password. An `opencode serve` started without a password makes up a new one every time it starts and prints it, so LoopTroop cannot sign in to it. To have LoopTroop use a server you start yourself, give that server and LoopTroop the same `OPENCODE_PASSWORD`. When LoopTroop sends no password and the server asks for one, the error says so: `OpenCode requires a password, and none is configured (HTTP 401).`
 
-LoopTroop does not require a major-version change. It detects the running v1 or v2 server automatically and uses the matching API.
+LoopTroop refuses any server older than 2.2.6, including OpenCode 1. Releases 2.0.0 through 2.2.5 let a web page run commands through `/api/fs/read/` when the browser had cached the server's Basic credentials ([GHSA-6rrh-crf8-pfvx](https://github.com/anomalyco/opencode/security/advisories/GHSA-6rrh-crf8-pfvx)).
 
 Base-URL resolution depends on the mode:
 
@@ -173,8 +171,8 @@ for directory hints, priority, overrides, and refusal rules.
 
 When you have not set an OpenCode address, the default `http://127.0.0.1:4096`
 can be held by a server LoopTroop cannot use: one that rejects LoopTroop's
-password, such as an OpenCode v2 `opencode serve` started by hand, or one that
-is not OpenCode at all. Other tools built on OpenCode take 4096 as well.
+password, such as an `opencode serve` started by hand, or one that
+is not a supported OpenCode. Other tools built on OpenCode take 4096 as well.
 LoopTroop leaves that server alone and starts its own OpenCode on the next free
 port after it, and a restart after a crash stays on that port. A server that
 answers with a 5xx error still counts as an OpenCode that is starting up, so
@@ -224,18 +222,17 @@ the [Operations Guide](operations.md#opencode-is-managed-for-you).
 
 LoopTroop sends work through your OpenCode server rather than replacing OpenCode's provider layer. Configure provider credentials, model availability and agent settings in OpenCode's native configuration; LoopTroop selects from the models the authenticated server reports.
 
-OpenCode v2 uses its native `providers` and `agents` config sections. LoopTroop
-preserves those fields and applies v2 settings there; v1 remains supported with
-its v1 schema.
+LoopTroop writes its settings into OpenCode's native `providers` and `agents`
+config sections and preserves the other fields.
 
 | Layer | Owned by | Notes |
 | --- | --- | --- |
 | Provider credentials, MCP tools, skills, and server configuration | OpenCode | Whatever you configured in OpenCode remains available to LoopTroop sessions |
 | Session ownership, prompt assembly, timeout/retry policy, blocked-error routing, question APIs, and ticket-log projection | LoopTroop | This is the orchestration layer that makes OpenCode durable inside the ticket workflow |
 
-For full local OpenCode logs in your terminal, use the existing `npm run dev --opencode-logs=all` option. The launcher checks the resolved CLI's `serve --help` output, adds `--print-logs`, and adds `--log-level` only when the CLI advertises a debug value, using that spelling. A CLI that advertises only a generic level parameter keeps the `DEBUG` spelling used by v1; a CLI without a supported debug level receives no `--log-level` flag. When daemon logging is not enabled, daemon-managed startup adds no logging flags and skips this help probe. The launcher also passes `LOOPTROOP_OPENCODE_LOGS=all` to the watcher. These settings affect only a server LoopTroop starts; reused, remote, and mock servers keep their own logging configuration. OpenCode's [troubleshooting docs](https://opencode.ai/docs/troubleshooting/) describe DEBUG logs as detailed diagnostic output. Treat them as sensitive local data because they may contain request or provider details.
+For full local OpenCode logs in your terminal, use `npm run dev --opencode-logs=all`. The development launcher always starts OpenCode with `--log-level debug` and adds `--print-logs` for this option. The launcher also passes `LOOPTROOP_OPENCODE_LOGS=all` to the watcher. The installed daemon adds both flags only when started with `--opencode-logs=all`. These settings affect only a server LoopTroop starts; reused, remote, and mock servers keep their own logging configuration. OpenCode's [troubleshooting docs](https://opencode.ai/docs/troubleshooting/) describe DEBUG logs as detailed diagnostic output. Treat them as sensitive local data because they may contain request or provider details.
 
-When OpenCode emits only a generic `Provider returned error` stream event, LoopTroop best-effort scans the newest local OpenCode log files for the same `session.id` and surfaces the exact provider cause in the ticket log and blocked-error diagnostics. The enrichment keeps compact fields only: HTTP status, retryability, OpenCode provider/model, request model, provider error type/title/message, and a short response-body preview. It discards prompt bodies, raw request payloads, headers, cookies, authorization values, and URL query strings before persisting anything. Recognized credential assignments are redacted even when their keys and values appear on separate lines in formatted JSON. By default it reads OpenCode's documented local log directory; set `LOOPTROOP_OPENCODE_LOG_DIR` when LoopTroop is attached to an external server with logs stored elsewhere.
+When a prompt request fails with only a generic `Provider returned error`, or OpenCode's retry budget runs out, LoopTroop scans the newest local OpenCode log files for the same session ID and shows the provider cause it finds in the ticket log and blocked-error diagnostics. Failures reported during a turn already carry OpenCode's error type, HTTP status and response body. The enrichment takes the error name and message from the `cause` field of an `ERROR` log line. It discards prompt bodies, raw request payloads, headers, cookies, authorization values, and URL query strings before persisting anything. Recognized credential assignments are redacted even when their keys and values appear on separate lines in formatted JSON. By default it reads OpenCode's documented local log directory; set `LOOPTROOP_OPENCODE_LOG_DIR` when LoopTroop is attached to an external server with logs stored elsewhere.
 
 > [!NOTE]
 > **Current behavior.** Complete `DEBUG` history and export use all
@@ -253,7 +250,7 @@ partial page. Native page materialization is bounded by the requested `LIMIT`,
 but lineage visibility work grows with ancestry depth, and upstream-deleted
 files cannot be recovered.
 
-For trusted local LoopTroop sessions, the managed OpenCode server is permissive by default: `scripts/dev-opencode.ts` sets `OPENCODE_PERMISSION='"allow"'` when it starts `opencode serve`, unless `LOOPTROOP_OPENCODE_PERMISSION_MODE=inherit` is set. LoopTroop also applies a complete ordered SDK permission policy to each session immediately before prompting. The unrestricted baseline explicitly allows all actions, `external_directory`, and `doom_loop`, including absolute-path patterns needed by system inspection and temporary tool provisioning; prompt-specific restrictions are appended afterward so read-only, tool-disabled, and web-access policies remain authoritative.
+LoopTroop applies a complete ordered permission policy to each session immediately before prompting. For trusted local work, the baseline explicitly allows all actions and `external_directory`, including the absolute-path patterns needed by system inspection and temporary tool provisioning. Prompt-specific restrictions are appended afterward, so read-only, tool-disabled, and web-access policies remain authoritative.
 
 External folders require no allowlist or separate approval. A bead may target ordinary external files available to the host account. Approval and execution flag absolute or repository-escaping target paths with an External files warning. Server checks also flag relative targets whose existing file or nearest existing parent resolves through a symbolic link outside the ticket worktree. Unresolvable targets warn conservatively. If the worktree is missing, warnings use the written path alone; the marker does not restrict access or guarantee the filesystem will stay unchanged. Planning sessions may read any external folder available to the host account, even before bead approval; Manual QA fix-bead planning can also inspect relevant external files with read-only tools. Read-only policies still prohibit edits. Execution permits external reads and writes. Existing original-checkout, managed-state, and Git-delivery protections remain in force. Git recovery covers repository work, not external changes.
 
@@ -268,8 +265,8 @@ Prompt templates choose from four OpenCode tool policies:
 | --- | --- |
 | `default` | Leaves the normal OpenCode tool surface intact, but forces `webfetch` and `websearch` off |
 | `disabled` | Explicitly disables all tools for prompts that should be pure reasoning/structured output |
-| `read_only` | Allows only read-style tools (`codesearch`, `glob`, `grep`, `list`, `lsp`, `read`) |
-| `execution_setup_online` | Re-enables `webfetch` and `websearch` for setup prompts that may need official installer or launcher lookup |
+| `read_only` | Allows only read-style tools (`glob`, `grep`, `read`) |
+| `execution_setup_online` | Re-enables `webfetch` and `websearch` for setup prompts that may need official installer or launcher lookup; web search also needs a [search provider](pre-implementation.md#_4-3-setup-scoped-web-tools-retries-and-reset-behavior) |
 
 That policy layer is resolved into a complete ordered session permission ruleset and applied at the `runOpenCodePrompt()` / `runOpenCodeSessionPrompt()` boundary before each prompt. Explicit restrictions follow the permissive baseline and therefore win for read-only and tool-disabled phases. For the prompt-to-policy mapping, see [Prompt Inventory](prompts.md).
 
@@ -279,7 +276,7 @@ The guard applies to every workflow prompt, including retries and continuations.
 
 Custom GitHub pager settings from inherited or command-level environment and options are refused unless they use `cat`. Commands that can create a terminal are refused unless their pager is explicitly safe, so saved GitHub CLI pager settings cannot launch a helper through those wrappers. Forced GitHub terminal output and every browser-opening option are refused. Git trace destinations are checked against protected paths, and fetches are refused when their effective refspec targets LoopTroop refs. Ordinary read-only GitHub commands remain available.
 
-A refusal includes its reason and leaves the current workflow session open so the model can try to continue local work. On OpenCode v2, permission requests from helpers whose ancestry is proved by session events are answered for that helper without mixing its output into the parent transcript. Shell working directories are correlated with the originating tool call; a mutation with an unverified directory is refused when its safety cannot be established. OpenCode v1 uses the session directory for relative shell paths because it does not report each call's working directory. OpenCode helper or subagent sessions may use independent permissions. Saved OpenCode "always allow" rules can bypass this request-time guard, so keep their scopes narrow. The guard does not inspect arbitrary script bodies or inline interpreter evaluation such as `python -c`, other custom executables, or network clients, so it is not a process sandbox. LoopTroop's own GitHub and Git operations run outside this model-session guard. See [Prompt Inventory](prompts.md) for the shared delivery instruction added to workflow prompts.
+A refusal includes its reason and leaves the current workflow session open so the model can try to continue local work. Permission requests from helpers whose ancestry is proved by session events are answered for that helper without mixing its output into the parent transcript. Shell working directories are correlated with the originating tool call; a mutation with an unverified directory is refused when its safety cannot be established. OpenCode helper or subagent sessions may use independent permissions. Saved OpenCode "always allow" rules can bypass this request-time guard, so keep their scopes narrow. The guard does not inspect arbitrary script bodies or inline interpreter evaluation such as `python -c`, other custom executables, or network clients, so it is not a process sandbox. LoopTroop's own GitHub and Git operations run outside this model-session guard. See [Prompt Inventory](prompts.md) for the shared delivery instruction added to workflow prompts.
 
 The `question` tool is the one exception to the table above: none of the four policies decides it any more. It is set from the ticket's AI-questions setting, except under `disabled`, which never asks whatever the setting says. See [Who May Ask](#_9-1-who-may-ask).
 
@@ -312,7 +309,7 @@ This is what lets the backend distinguish:
 
 LoopTroop recognizes a background shell completion for a pending managed session only when its typed notice matches a verified model-tool job observed for that session. Matching text or source labels alone do not prove ownership; unrelated or unverifiable session input remains blocked.
 
-Continue preserves the active session and its normal tool permissions. For OpenCode v2, finishing, abandoning, retrying, or cancelling a task uses a separate cleanup path: LoopTroop first disables native tools in that session and its child sessions, confirms the restriction, interrupts their current work, and stops running shell commands identified by verified model-tool receipts. A late completion notice can still add conversation text, but native permission-checked tools cannot make further edits or start commands. Session transcripts and saved ticket logs remain available. Stopping a running shell removes its native command handle and retained output; it does not delete the conversation.
+Continue preserves the active session and its normal tool permissions. Finishing, abandoning, retrying, or cancelling a task uses a separate cleanup path: LoopTroop first disables native tools in that session and its child sessions, confirms the restriction, interrupts their current work, and stops running shell commands identified by verified model-tool receipts. A late completion notice can still add conversation text, but native permission-checked tools cannot make further edits or start commands. Session transcripts and saved ticket logs remain available. Stopping a running shell removes its native command handle and retained output; it does not delete the conversation.
 
 Cleanup reads older messages when a command's receipt predates the normal response-history window, within the overall cleanup timeout. LoopTroop withholds completion or worktree reset when it cannot confirm cleanup. Commands from other sessions are left alone; an unverified running command claiming the managed session blocks cleanup instead of being terminated. Use LoopTroop-managed sessions only through LoopTroop. Plugin tools must enforce OpenCode permissions to receive the same restriction.
 
@@ -342,7 +339,7 @@ cancelled prompt cannot look successful.
 
 Retry-status handling uses OpenCode stream events as well as log text. The runner watches `session.status` retry events across OpenCode-backed phases and treats matching rate-limit, usage-limit, resource-exhaustion, overload/capacity, temporary-unavailability, timeout/deadline, fetch, network, and socket-reset messages as continuable provider interruptions. The profile's `OpenCode Retry Limit` blocks after a configured number of matching retry events, and `OpenCode Retry Grace Window` blocks when a matching retry state produces no progress for the configured window. A zero retry limit blocks on the first matching retry event; a zero grace window disables the timer.
 
-When a ticket is blocked by a resumable OpenCode/provider interruption, the prompt runner can preserve the active owned session instead of abandoning it. Eligible interruptions include retryable diagnostics, HTTP 402/408/429/500/502/503/504/529, rate or usage limits, overload/capacity messages, timeouts, and transport failures. `HTTP 402 Payment Required` is treated as externally clearable, so Continue can resume the same session after payment or workspace access is restored. A known OpenCode-server login or permission rejection (HTTP `401` or `403`) can also preserve an existing session for Continue after server login or permissions are repaired, with the usual exact-session ownership and availability checks. Billing, quota, invalid-request, and policy denials do not qualify for that server-login exception. Failed session creation without an existing session stays Retry-only. Model-provider auth, invalid request, request-size, provider permission, missing API key, model-not-found, non-402 insufficient-quota signals, and v2 prompt POSTs without a verifiable inbox receipt remain non-continuable. Missing replay payloads alone do not block continuation when LoopTroop has verified a starting boundary and continuously observed the later event sequence.
+When a ticket is blocked by a resumable OpenCode/provider interruption, the prompt runner can preserve the active owned session instead of abandoning it. Eligible interruptions include retryable diagnostics, HTTP 402/408/429/500/502/503/504/529, rate or usage limits, overload/capacity messages, timeouts, and transport failures. `HTTP 402 Payment Required` is treated as externally clearable, so Continue can resume the same session after payment or workspace access is restored. A known OpenCode-server login or permission rejection (HTTP `401` or `403`) can also preserve an existing session for Continue after server login or permissions are repaired, with the usual exact-session ownership and availability checks. Billing, quota, invalid-request, and policy denials do not qualify for that server-login exception. Failed session creation without an existing session stays Retry-only. Model-provider auth, invalid request, request-size, provider permission, missing API key, model-not-found, non-402 insufficient-quota signals, and prompt POSTs without a verifiable inbox receipt remain non-continuable. Missing replay payloads alone do not block continuation when LoopTroop has verified a starting boundary and continuously observed the later event sequence.
 
 CODING also carries the latest meaningful OpenCode retry/session/output-limit diagnostic forward when a bead later blocks for completion-marker or bead retry-budget reasons, so the Error view can show the underlying provider/session cause alongside the bead wrapper failure.
 
@@ -358,8 +355,9 @@ Continue does not archive the active phase attempt or create a fresh attempt. Re
 
 When `OpenCode Max Steps` is greater than zero, LoopTroop merges the cap into
 the root `opencode.json` and writes `.ticket/opencode-steps-restore.json` before
-the change. It uses `agent` for v1 and `agents` for v2, preserving the other
-configuration fields. The sidecar holds the exact pre-run bytes, including the
+the change. It writes the cap to `agents.build.steps`, or to `agent.build.steps`
+when the file already configures build under `agent` or has an `agent` section
+and no `agents` section, and preserves the other configuration fields. The sidecar holds the exact pre-run bytes, including the
 `absent` case when LoopTroop created the file. A valid marker keeps the
 temporary root config out of bead and final candidate staging without adding a
 common Git exclude rule.
@@ -381,7 +379,7 @@ worktree paths; native Windows/macOS equivalent-case behavior is not claimed.
 
 These controls are what let multi-turn phases reuse a durable session when appropriate, while still allowing hard resets for flows that must discard the old transcript.
 
-New OpenCode v2 sessions use the fixed title `LoopTroop`, so OpenCode does not make a separate model call to generate a session title. LoopTroop ticket names stay independent of that title, and the ticket/model/session mapping identifies each run. OpenCode v1 sessions use its normal title behavior.
+New sessions use the fixed title `LoopTroop`, so OpenCode does not make a separate model call to generate a session title. LoopTroop ticket names stay independent of that title, and the ticket/model/session mapping identifies each run.
 
 Session creation records ownership in the project database before it relies on
 the remote session. If that write is unavailable, LoopTroop records a
@@ -438,7 +436,7 @@ rather than removing Continue permanently; a later read or restart may verify
 it again. Only confirmed remote absence or provably stale ownership abandons the
 local session record.
 
-**Non-continuable errors:** Model-provider auth failures, invalid requests, provider permission errors, missing API keys, model-not-found, non-402 insufficient-quota signals, and v2 prompt POSTs without a verifiable inbox receipt are not eligible for Continue. Server billing, quota, invalid-request, and policy denials do not qualify for the server-login exception. A server login or permission failure without an existing session, including failed session creation, also stays Retry-only.
+**Non-continuable errors:** Model-provider auth failures, invalid requests, provider permission errors, missing API keys, model-not-found, non-402 insufficient-quota signals, and prompt POSTs without a verifiable inbox receipt are not eligible for Continue. Server billing, quota, invalid-request, and policy denials do not qualify for the server-login exception. A server login or permission failure without an existing session, including failed session creation, also stays Retry-only.
 
 When all checks pass, the Continue action records a pending continuation keyed by `sessionId`. The next owned session prompt consumes this and sends exactly `continue please`. It does not rebuild context or create a new attempt version. Setup and council errors retain the exact session diagnostics used by these checks; automatic retry iteration numbers remain separate from workflow attempt versions.
 
@@ -454,13 +452,13 @@ Continuing pull-request drafting also requires its saved candidate-file audit to
 
 OpenCode stream events are consumed server-side and then translated into LoopTroop's own ticket event model.
 
-The v1 SDK and v2 HTTP transports consume OpenCode's event stream and filter events to the owned session before emitting LoopTroop events. This keeps unrelated project/session events out of the ticket log.
+LoopTroop consumes OpenCode's event stream and filters events to the owned session before emitting LoopTroop events. This keeps unrelated project/session events out of the ticket log.
 
-OpenCode v2 does not persist bus history by default. Its ordered public event feed omits internal durable events, including title and compaction usage accounting, so a healthy stream can skip sequence numbers. Fork or transfer history can also contain reserved sequence gaps. LoopTroop uses the initial bootstrap cursor only as a starting boundary. If the initial log scan finds an uncovered range after that boundary, the first durable live event must have the next sequence number before later forward numbering gaps can be accepted on the uninterrupted public stream, including while waiting for idle. Live observation may reach or pass the log watermark; LoopTroop resumes from the last event consumed. Each fresh log read must include a valid watermark at or beyond the already observed cursor. After a disconnection, durable replay must still account for every sequence in the missing range.
+OpenCode does not persist bus history by default. Its ordered public event feed omits internal durable events, including title and compaction usage accounting, so a healthy stream can skip sequence numbers. Fork or transfer history can also contain reserved sequence gaps. LoopTroop uses the initial bootstrap cursor only as a starting boundary. If the initial log scan finds an uncovered range after that boundary, the first durable live event must have the next sequence number before later forward numbering gaps can be accepted on the uninterrupted public stream, including while waiting for idle. Live observation may reach or pass the log watermark; LoopTroop resumes from the last event consumed. Each fresh log read must include a valid watermark at or beyond the already observed cursor. After a disconnection, durable replay must still account for every sequence in the missing range.
 
 LoopTroop counts first-token timing (`session.step.first-token`) and session archive changes (`session.archived` and `session.unarchived`) when checking the sequence of live events and replaying the session log.
 
-OpenCode v2 retries transient stream reconnect failures within a bounded budget, including failures while opening the stream or reading permissions and history. The consecutive failure budget resets after valid live progress or complete, valid replay that advances the observed cursor. Connection handshakes and unchanged or empty replay leave the budget unchanged. Recovery verifies complete durable history, which can replace a malformed live frame, before resuming and never resends an accepted prompt.
+LoopTroop retries transient stream reconnect failures within a bounded budget, including failures while opening the stream or reading permissions and history. The consecutive failure budget resets after valid live progress or complete, valid replay that advances the observed cursor. Connection handshakes and unchanged or empty replay leave the budget unchanged. Recovery verifies complete durable history, which can replace a malformed live frame, before resuming and never resends an accepted prompt.
 
 During reconnects, LoopTroop closes and releases replaced or failed streams so retained connections do not grow with prompt length. It retains ownership while opening, replaying, or closing a stream so cancellation can finish cleanup.
 
@@ -486,15 +484,13 @@ The prompt runner tracks:
 - question events that contribute to ticket-side recovery or UI prompts
 - permission requests that are deduplicated and answered automatically for unattended execution, with an immediate session abort if the reply fails
 
-The runner also backfills finalized assistant message parts from the current prompt segment of `session.messages()` after completion so thinking, intermediate assistant narration, tool activity, and terminal output are durable even if no browser was watching in real time. It never treats older messages from a reused session as new activity. Intermediate text is logged as an `ASSISTANT` Other event and the final response remains `OUTPUT`, both keyed by stable session/message identities.
+The runner also backfills finalized assistant message parts from the current prompt segment of the session's message history after completion so thinking, intermediate assistant narration, tool activity, and terminal output are durable even if no browser was watching in real time. It never treats older messages from a reused session as new activity. Intermediate text is logged as an `ASSISTANT` Other event and the final response remains `OUTPUT`, both keyed by stable session/message identities.
 
 Each newly completed assistant message also produces one idempotent AI-turn metrics row. OpenCode step-finish data supplies cost and input/output/reasoning/cache tokens; assistant timestamps supply duration; message provenance supplies the actual model and variant. Persistence and SSE invalidation are best-effort diagnostics and cannot fail the workflow. Collection is forward-only and does not scan historical OpenCode sessions.
 
-Tool normalization retains reported elapsed time, compaction time, and attachment filename/MIME metadata while discarding attachment payloads. `session.status.action` recovery metadata is sanitized into an error event; unsafe non-HTTP(S) links are discarded before persistence.
+Tool normalization retains reported elapsed time and attachment filename/MIME metadata while discarding attachment payloads. `session.status.action` recovery metadata is sanitized into an error event; unsafe non-HTTP(S) links are discarded before persistence.
 
-The adapter keeps a short step-finish safety window near prompt deadlines so terminal finish metadata still has a chance to arrive before the stream is treated as done.
-
-Step-finish metadata is also used for blocked-error diagnostics. If OpenCode reports a finish reason such as `length`, LoopTroop records the failure as model output truncation, carries through token counts when available, and explains that subsequent structured-output validation errors may be secondary symptoms of an incomplete response.
+Step-finish metadata is used for blocked-error diagnostics. If OpenCode reports a finish reason such as `length`, LoopTroop records the failure as model output truncation, carries through token counts when available, and explains that subsequent structured-output validation errors may be secondary symptoms of an incomplete response.
 
 The frontend never talks directly to OpenCode. It receives normalized ticket events over `/api/stream`.
 
@@ -516,7 +512,7 @@ The per-ticket route filters the global OpenCode question queue down to active s
 
 Question forms show OpenCode's labels and submit each selected choice's wire
 value. When a choice has no separate value, LoopTroop submits its label.
-For v2 forms, each field's description supplies the prompt text and its title
+Each field's description supplies the prompt text and its title
 supplies the header. A missing description falls back to the field title or
 key; a missing title falls back to the form title. A string field without
 `options` accepts text even when `custom` is omitted or false. When `options`
@@ -557,7 +553,7 @@ Waiting does not consume the step's working time. Attaching a request suspends e
 
 Live timer state lives in memory; the durable copy is written to phase artifacts under the `opencode_question:` and `opencode_question_timer:` prefixes. On expiry, LoopTroop tries remote rejection with up to three attempts. A successful remote rejection clears the question and does not abort the surrounding session. If rejection fails, LoopTroop uses the fallback abort; only when both rejection and fallback abort fail does the pending record and ownership stay visible for retry. A local abort or transport failure that returns false, throws, or cannot be verified is not proof that the remote session stopped. Each rejection writes a skip receipt naming the actor (`timeout` for the wait running out, `user` for a manual skip, `system` for a confirmed lost session), the configured window, the elapsed time, and the sibling requests the same expiry covered.
 
-On startup, LoopTroop asks OpenCode once which sessions it still has. `reconcilePendingQuestionsAfterRestart()` then asks about every session that reconnected, and about a session that did not only while OpenCode still lists it, up to eight sessions at a time. The list counts only when it is complete for every project: OpenCode v2 pages through all of them, and a page that repeats a cursor, is not a list, or reaches the size limit makes it incomplete. OpenCode v1 lists only its own project, so with v1, or when the list fails, every recorded session is checked. It runs once per project against a session-to-ticket ownership map covering the whole project, because `listPendingQuestions()` answers per project: reconciling ticket by ticket would show each pass its siblings' questions as ownerless, and a ticket whose sessions had all been abandoned would never be visited at all. A question whose session reconnected is rebuilt from its `opencode_question_timer:` artifact, which is authoritative: `stoppedAt` survives, a live deadline keeps its remaining time, and a deadline already past fires as soon as it is armed. Opening a ticket's question panel also refreshes its pending-question list immediately, including after the tab was closed. If the session cannot be reattached and neither remote rejection nor fallback abort can be confirmed, the question stays visible for retry rather than being treated as stopped.
+On startup, LoopTroop asks OpenCode once which sessions it still has. `reconcilePendingQuestionsAfterRestart()` then asks about every session that reconnected, and about a session that did not only while OpenCode still lists it, up to eight sessions at a time. The list counts only when it is complete for every project: LoopTroop pages through all of them, and a page that repeats a cursor, is not a list, or reaches the size limit makes it incomplete. When the list is incomplete or fails, every recorded session is checked. It runs once per project against a session-to-ticket ownership map covering the whole project, because `listPendingQuestions()` answers per project: reconciling ticket by ticket would show each pass its siblings' questions as ownerless, and a ticket whose sessions had all been abandoned would never be visited at all. A question whose session reconnected is rebuilt from its `opencode_question_timer:` artifact, which is authoritative: `stoppedAt` survives, a live deadline keeps its remaining time, and a deadline already past fires as soon as it is armed. Opening a ticket's question panel also refreshes its pending-question list immediately, including after the tab was closed. If the session cannot be reattached and neither remote rejection nor fallback abort can be confirmed, the question stays visible for retry rather than being treated as stopped.
 
 ## 10. Health And Model Discovery
 
@@ -565,21 +561,21 @@ LoopTroop uses related but distinct OpenCode probes:
 
 | Surface | Backing code | Purpose |
 | --- | --- | --- |
-| `adapter.checkHealth()` and `GET /api/health/opencode` | `server/opencode/adapter.ts`, `server/routes/health.ts` | Authenticated reachability and detected protocol/version, without catalog discovery; the live API retains `models: []` |
-| `GET /api/models` | `server/opencode/providerCatalog.ts`, `server/routes/models.ts` | Fetch currently available providers and enabled models; `?scope=all` asks for a broader list when the protocol supports one |
+| `adapter.checkHealth()` and `GET /api/health/opencode` | `server/opencode/adapter.ts`, `server/routes/health.ts` | Authenticated reachability and server version, without catalog discovery; the live API retains `models: []` |
+| `GET /api/models` | `server/opencode/providerCatalog.ts`, `server/routes/models.ts` | Fetch currently available providers and enabled models |
 | `POST /api/models/refresh` | `server/opencode/providerCatalog.ts`, `server/routes/models.ts` | Reload OpenCode's model data and return its current available-model view; returns `409 OPENCODE_BUSY` while protected work or prompts are active or queued |
 
-For v1, configured-provider discovery reads `/config/providers` directly. Only an explicit `scope=all` request reads the broader `/provider` catalog, falling back to `/config/providers` only when `/provider` returns HTTP 404. Timeouts and other errors do not trigger that fallback. For v2, LoopTroop reads OpenCode's available-provider and model endpoints. It shows only the providers the server reports as available and their enabled models. The v2 API does not expose disconnected providers, so `scope=all` returns the same list and the response sets `catalogScope` to `available`.
+LoopTroop reads OpenCode's available-provider and model endpoints. It shows only the providers the server reports as available and their enabled models.
 
-OpenCode v2's `GET /api/integration` waits for plugin activation. LoopTroop awaits
+OpenCode's `GET /api/integration` waits for plugin activation. LoopTroop awaits
 it before reading providers, models, and the default model, both initially and
 after reload. The activation request shares the catalog operation's deadline and
 caller cancellation. Activation failures remain discovery errors, and a settled
 empty catalog returns without polling. This check does not repeat the reload POST.
 
-Model metadata is kept as OpenCode reports it. Unknown price, reasoning, tool-use, or image-support fields stay `null`; LoopTroop does not infer those values. The canonical `id` is used in selections, while `modelID` retains the provider-facing identifier when available. v2 variants are normalized for the existing picker. Cost bands include input, output, cache-read, and cache-write prices across reported tiers. A model is labeled free only when all reported prices are zero.
+Model metadata is kept as OpenCode reports it. Unknown price, reasoning, tool-use, or image-support fields stay `null`; LoopTroop does not infer those values. The canonical `id` is used in selections, while `modelID` retains the provider-facing identifier when available. Variants are normalized for the picker. Cost bands include input, output, cache-read, and cache-write prices across reported tiers. A model is labeled free only when all reported prices are zero.
 
-Catalog reads share a 25-second backend deadline across protocol detection, activation, catalog requests, and any fallback. Reload shares a 55-second deadline across safety checks, protocol detection, reload, activation, and catalog refetch. Caller cancellation can stop either operation sooner. Health probes and the default SDK operation timeout remain five seconds; neither health transport fetches a catalog. A discovery deadline returns empty model arrays, a message, and `OPENCODE_DISCOVERY_TIMEOUT`. Other discovery failures return `OPENCODE_DISCOVERY_FAILED` when health still passes, or `OPENCODE_UNREACHABLE` when the server cannot be reached.
+Catalog reads share a 25-second backend deadline across the server check, activation, and catalog requests. Reload shares a 55-second deadline across safety checks, the server check, reload, activation, and catalog refetch. Caller cancellation can stop either operation sooner. Health probes and the default OpenCode operation timeout remain five seconds; the health probe does not fetch a catalog. A discovery deadline returns empty model arrays, a message, and `OPENCODE_DISCOVERY_TIMEOUT`. Other discovery failures return `OPENCODE_DISCOVERY_FAILED` when health still passes, or `OPENCODE_UNREACHABLE` when the server cannot be reached.
 
 Reload discovery failures also report `reloadState`: `not_started` before a reload request is dispatched, `unknown` after dispatch without confirmed completion, and `completed` after OpenCode acknowledges the reload but the catalog refetch fails. Non-success reload responses remain `unknown`. Busy conflicts keep their existing response without this field, and caller cancellation still propagates.
 
@@ -587,12 +583,12 @@ The browser allows 30 seconds per model read and 60 seconds per manual reload. T
 
 Manual reload retries use `reloadState` to retry the unfinished step: `not_started` retries the reload POST, while `completed` retries only the catalog GET. An `unknown` non-timeout failure stops immediately. The first `unknown` timeout permits one bounded GET recovery attempt; missing progress metadata is also treated as `unknown`. Even if that read succeeds and its models stay cached, the unconfirmed reload still fails and shows an error toast.
 
-The Configuration model pickers show currently available models by default. Protocols that provide a broader catalog expose **Show all providers**. The v2 server does not, because it only returns currently available providers and enabled models. A v1 full-catalog failure does not replace the connected-model result already loaded.
+The Configuration model pickers list the models of the providers you have configured in OpenCode.
 
 [Configuration](configuration.md#configuration-dialog-behavior) describes model
 counts and the reload control.
 
-The Configuration reload button cancels in-flight configured-provider and full-catalog queries, then uses `POST /api/models/refresh` after provider credentials change. It calls the protocol-specific OpenCode catalog-refresh endpoint and then fetches updated data with the same Basic authentication. Reload is rejected while a prompt is active or waiting for another reload. For v2, LoopTroop also checks the server-wide active-session list and pending forms and permissions for active LoopTroop sessions. A failed safety check stops before reload. A busy request returns `409 OPENCODE_BUSY`; the browser keeps its cached catalogs and does not retry automatically. Wait until prompts and unanswered requests finish, then retry. A successful refresh replaces the connected catalog and invalidates any broader catalog query; a refresh or subsequent catalog-fetch failure does not present stale data as current. Rejected refreshes show a toast with the error message.
+The Configuration reload button cancels the in-flight model query, then uses `POST /api/models/refresh` after provider credentials change. It calls OpenCode's catalog-reload endpoint and then fetches updated data with the same Basic authentication. Reload is rejected while a prompt is active or waiting for another reload. LoopTroop also checks the server-wide active-session list and pending forms and permissions for active LoopTroop sessions. A failed safety check stops before reload. A busy request returns `409 OPENCODE_BUSY`; the browser keeps its cached catalog and does not retry automatically. Wait until prompts and unanswered requests finish, then retry. A successful refresh replaces the cached catalog; a refresh or subsequent catalog-fetch failure does not present stale data as current. Rejected refreshes show a toast with the error message.
 
 A prompt that arrives while a catalog reload is running waits for it to finish under the prompt's existing abort signal and workflow deadline. The reload guard rejects new refreshes and OpenRouter config changes that need a write while prompts are active or queued. Profile or ticket-start changes that need a new OpenRouter route still check the config delta before writing; routes already present and unchanged selections remain usable.
 

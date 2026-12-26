@@ -124,24 +124,24 @@ API routes use a global per-client rate limit, with separate buckets for read re
 | Method | Route | Notes |
 | --- | --- | --- |
 | `GET` | `/api/health` | Basic process health; exempt from the normal read-rate bucket |
-| `GET` | `/api/health/opencode` | Authenticated OpenCode reachability, detected protocol, and version without catalog discovery; retains `models: []` in live mode; after a refused sign-in, also `credentialsSent` and the `advice` the setup screen shows |
+| `GET` | `/api/health/opencode` | Authenticated OpenCode reachability and version without catalog discovery; retains `models: []` in live mode; after a refused sign-in, also `credentialsSent` and the `advice` the setup screen shows |
 | `GET` | `/api/health/startup` | Startup recovery and restore status |
 | `GET` | `/api/health/update` | Current/latest release, detected install channel, ordered update steps, and complete latest GitHub release metadata |
 | `POST` | `/api/health/startup/restore-notice/dismiss` | Dismiss startup restore notice |
-| `GET` | `/api/models` | Models from providers OpenCode reports as available; pass `scope=all` for a broader catalog when supported |
+| `GET` | `/api/models` | Models from providers OpenCode reports as available |
 | `POST` | `/api/models/refresh` | Ask OpenCode to reload model data and return the current available-model view; may return `409 OPENCODE_BUSY` |
 | `GET` | `/api/workflow/meta` | Current workflow groups and phases |
 | `GET` | `/api/stream?ticketId=<id>` | Ticket-scoped SSE stream using the composite ticket ref; validates the ticket and enforces stream caps |
 
-`POST /api/models/refresh` uses the same payload shape as `GET /api/models`, but refreshes OpenCode's model data first and returns the protocol's default available-model view rather than the optional `scope=all` catalog. It returns HTTP `409` with `code: "OPENCODE_BUSY"` while a prompt is active, while another prompt is waiting for a catalog reload, or when v2 reports active work or pending forms/permissions for LoopTroop sessions. A failed safety check also stops the reload before OpenCode configuration changes. Prompts that arrive during a reload wait under their existing caller signal and workflow deadline. The browser cancels both model-query scopes before refresh; a rejected refresh shows an error toast. Busy refreshes do not trigger automatic retries; the browser keeps the model catalogs it already has and the user can retry after the work finishes.
+`POST /api/models/refresh` uses the same payload shape as `GET /api/models`, but refreshes OpenCode's model data first. It returns HTTP `409` with `code: "OPENCODE_BUSY"` while a prompt is active, while another prompt is waiting for a catalog reload, or when OpenCode reports active work, or pending forms or permissions for LoopTroop sessions. A failed safety check also stops the reload before OpenCode configuration changes. Prompts that arrive during a reload wait under their existing caller signal and workflow deadline. The browser cancels its model query before refresh; a rejected refresh shows an error toast. Busy refreshes do not trigger automatic retries; the browser keeps the model catalog it already has and the user can retry after the work finishes.
 
-A successful model response includes `catalogScope`. v1 supports `connected` and `all`; v2 reports `available`, because its server API exposes available providers and enabled models but no disconnected-provider catalog. `costInput`, `costOutput`, `canReason`, `canUseTools`, and `canSeeImages` may be `null` when OpenCode does not provide that metadata. `costTiers`, when present, includes input, output, cache-read, and cache-write prices by tier. `id` is the canonical selection ID; `modelID`, when present, is the provider-facing ID.
+A successful model response lists the enabled models of the providers OpenCode reports as available. `costInput`, `costOutput`, `canReason`, `canUseTools`, and `canSeeImages` may be `null` when OpenCode does not provide that metadata. `costTiers`, when present, includes input, output, cache-read, and cache-write prices by tier. `id` is the canonical selection ID; `modelID`, when present, is the provider-facing ID.
 
 Discovery-failure payloads from `POST /api/models/refresh` also include `reloadState`, which reports how far the backend got before the failure:
 
 | `reloadState` | Meaning |
 | --- | --- |
-| `not_started` | The OpenCode reload request was not dispatched, for example because protocol detection or a safety check failed. |
+| `not_started` | The OpenCode reload request was not dispatched, for example because the server check or a safety check failed. |
 | `unknown` | The reload request was dispatched, but completion was not confirmed. An unsuccessful reload response also has this state. |
 | `completed` | OpenCode acknowledged the reload, then the catalog refetch failed. |
 
@@ -149,8 +149,8 @@ Successful model responses, GET discovery failures, and HTTP `409 OPENCODE_BUSY`
 
 > [!NOTE]
 > **Current behavior.** Model reads share a 25-second backend deadline across
-> protocol detection, catalog requests, and any fallback. Reload shares a
-> 55-second backend deadline across safety checks, protocol detection, reload,
+> the server check and catalog requests. Reload shares a
+> 55-second backend deadline across safety checks, the server check, reload,
 > and catalog refetch. Caller cancellation can stop either operation sooner.
 > The browser allows 30 seconds per read and 60 seconds per reload. A backend or
 > browser deadline has code `OPENCODE_DISCOVERY_TIMEOUT`. The first timeout gets
@@ -206,7 +206,6 @@ Example models payload:
 ```json
 {
   "models": [],
-  "allModels": [],
   "connectedProviders": [],
   "defaultModels": {},
   "code": "OPENCODE_UNREACHABLE",
@@ -1191,7 +1190,7 @@ Regeneration payload:
 
 Both list routes reconcile against OpenCode before answering. A poll that succeeds prunes anything OpenCode no longer lists and arms a countdown for anything OpenCode has that LoopTroop is not yet tracking. A poll that fails prunes nothing, because an unreachable server is not evidence that a question went away.
 
-For OpenCode v2 forms, a field's description is the prompt text and its title
+In OpenCode question forms, a field's description is the prompt text and its title
 is the short header. Missing descriptions fall back to the title or field key;
 missing titles use the form title. A string field without `options` accepts
 text when `custom` is omitted or false. If `options` is present, free-text

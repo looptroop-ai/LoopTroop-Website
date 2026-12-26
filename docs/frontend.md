@@ -299,7 +299,7 @@ API queries and mutations still run when the browser reports offline, because a 
 | `useProfile()` | Singleton profile query against `/api/profile` |
 | `useAssistant()` | Owns assistant conversation lists, details, and streamed replies for the current dashboard or ticket context |
 | `useStartupStatus()` | Startup storage/runtime state for restore notices and WSL warnings |
-| `useOpenCodeModels()` / `useAllOpenCodeModels()` | Connected-model list versus full provider catalog |
+| `useOpenCodeModels()` | Models from the providers configured in OpenCode |
 | `useBackendHealth()` | Global backend-reachability banner with confirmation probes to avoid startup false positives |
 | `useRecoveryAutoReload(source, active)` | Guarded full-page recovery reload after a sustained, continuously attended reconnect/loading episode clears; browser blur and hidden-tab intervals suppress the reload |
 
@@ -519,7 +519,7 @@ AI log rows use consistent visible headers for prompts, reasoning, assistant nar
 
 When `AI` or an individual model tab is selected, **AI details** or **Model details** expands a summary before the first log row without replacing a row or changing the entry count. The expanded summary stays pinned to the top of the log viewport while entries scroll beneath it and stops occupying that position when collapsed. Phase logs aggregate the selected phase attempt; Full Log aggregates the ticket lifecycle through the latest completed turn. The panel shows completed turns and sessions, provider-reported USD cost and token categories, and total/average/longest model-turn duration. It fetches only while expanded and refreshes after a debounced `ai_metrics` SSE invalidation. Missing provider values remain visibly unreported, with partial-coverage counts, instead of being converted to zero.
 
-Completed tool rows include elapsed time when OpenCode reports start/end timestamps, attachment filename/MIME summaries, and output-compaction timestamps. Inline attachment bytes and data URLs never enter the LoopTroop log. Provider recovery actions are recorded as error rows with provider, reason, message, and suggested action; the same row appears in `ERROR` and its AI/model view, and only HTTP(S) recovery links are interactive.
+Completed tool rows include elapsed time when OpenCode reports start/end timestamps, and attachment filename/MIME summaries. Inline attachment bytes and data URLs never enter the LoopTroop log. Provider recovery actions are recorded as error rows with provider, reason, message, and suggested action; the same row appears in `ERROR` and its AI/model view, and only HTTP(S) recovery links are interactive.
 
 Debug events from every workflow phase reach live log views and saved history
 with recognized credentials already redacted, including coding, council, and
@@ -529,7 +529,7 @@ Existing persistence and mirroring choices are preserved. Readiness probe event
 copies are also sanitized before other log views are derived from them, while
 the probe is still running.
 
-The `DEBUG` tab provides a complete view of every log line for the ticket. It loads `channel=all` on demand, which merges all three LoopTroop log files (`execution-log.jsonl`, `execution-log.debug.jsonl`, `execution-log.ai.jsonl`) plus OpenCode native server log lines filtered by the ticket's session IDs. Complete DEBUG history uses the full available native file set; diagnostic collection remains bounded to its separate defaults of 10 files and 5 MiB per file. All OpenCode SDK stream event types, including `part_removed`, are logged to the debug channel. OpenCode native logs are always written at `--log-level DEBUG` (the managed server is always started with this flag), so they are always available for the DEBUG tab without any extra configuration. Use `npm run dev --opencode-logs=all` to also print them to the terminal. Other tabs (`ALL`, `SYS`, `AI`, `ERROR`) are unaffected; they classify entries from structured `source`, `audience`, and `kind` fields regardless of which channel loaded them.
+The `DEBUG` tab provides a complete view of every log line for the ticket. It loads `channel=all` on demand, which merges all three LoopTroop log files (`execution-log.jsonl`, `execution-log.debug.jsonl`, `execution-log.ai.jsonl`) plus OpenCode native server log lines filtered by the ticket's session IDs. Complete DEBUG history uses the full available native file set; diagnostic collection remains bounded to its separate defaults of 10 files and 5 MiB per file. All OpenCode stream event types are logged to the debug channel. The development stack starts its managed server with `--log-level debug`; the installed daemon does so only with `--opencode-logs=all`. Use `npm run dev --opencode-logs=all` to also print native logs to the terminal. Other tabs (`ALL`, `SYS`, `AI`, `ERROR`) are unaffected; they classify entries from structured `source`, `audience`, and `kind` fields regardless of which channel loaded them.
 
 Native cursors retain four recent snapshots for append and rotation stability.
 An expired cursor returns `409 LOG_CURSOR_EXPIRED`; the full drain restarts once,
@@ -681,10 +681,10 @@ Shared `AdvancedSettings` keeps its children mounted while hiding the closed sec
 | Main Implementer | The primary model used for coding phases. Shown with an optional `EffortPicker` when the model exposes variants. |
 | Council Members | Additional models that participate in planning drafts and voting. The main implementer is always added to the council automatically and cannot appear twice. |
 
-`ModelPicker` (`src/components/config/ModelPicker.tsx`) is the shared dropdown for selecting models from the live OpenCode catalog. It defaults to connected models only, but the footer toggle can expand to the full provider catalog. The picker supports collapsible provider headings, text search, and a free-only filter.
+`ModelPicker` (`src/components/config/ModelPicker.tsx`) is the shared dropdown for selecting models from the live OpenCode catalog. It lists the models of the providers configured in OpenCode. The picker supports collapsible provider headings, text search, and a free-only filter.
 
 The picker shows [model counts and search prompts](configuration.md#configuration-dialog-behavior)
-for the current catalog scope.
+for the loaded catalog.
 
 The picker keeps the committed model separate from the keyboard-active option:
 `aria-selected` identifies the committed value and `aria-activedescendant`
@@ -703,7 +703,7 @@ so connection failures and catalog failures stay distinct. Opening Configuration
 keeps previously loaded models visible. Its [reload control](configuration.md#configuration-dialog-behavior)
 can recover a slow initial read and updates open pickers without a browser
 reload. Busy reloads keep cached catalogs, show the cause, and wait for you to
-retry. The full catalog loads only after **Show all providers** is selected.
+retry.
 
 The temporary reload query is removed after success, failure, or cancellation. This prevents the dashboard's general **Refresh** from repeating the reload POST; catalog queries continue to read models normally.
 

@@ -23,11 +23,10 @@ the service without a browser.
 
 > [!IMPORTANT]
 > Whichever channel you pick, LoopTroop needs **[OpenCode](https://opencode.ai)
-> with a configured provider and an available model** before it can run a coding
-> task. It detects OpenCode v1 or v2 from the authenticated server API, starts
-> the installed CLI when no server is already reachable, and adopts a server
-> that is running. It does not install OpenCode or require a major-version
-> change. See [Getting Started](getting-started.md).
+> 2.2.6 or newer, with a configured provider and an available model** before it
+> can run a coding task. It starts the installed CLI when no server is already
+> reachable, and adopts a server that is running. It does not install OpenCode.
+> See [Getting Started](getting-started.md).
 
 The installer verifies release checksums and requires HTTPS for its own
 downloads. Its temporary working directory is cleaned up on exit, including
@@ -542,6 +541,10 @@ serving an interface that cannot run a single coding operation, so pass
 `-e LOOPTROOP_OPENCODE_BASE_URL=…` pointing at a server you run, or
 `-e LOOPTROOP_OPENCODE_MODE=mock` to look around without one.
 
+An OpenCode server always asks for a password. Start yours with
+`OPENCODE_PASSWORD` set and pass the same value into the container with
+`-e OPENCODE_PASSWORD`, as the commands below do.
+
 That server has to be able to open the files LoopTroop gives it. LoopTroop works
 in git worktrees under `<project>/.looptroop/worktrees/` and asks OpenCode to
 open one **by absolute path**, so the path has to mean the same thing on both
@@ -568,6 +571,7 @@ real:
 ```bash
 docker run --network host \
   -e LOOPTROOP_OPENCODE_BASE_URL=http://127.0.0.1:4096 \
+  -e OPENCODE_PASSWORD \
   -v looptroop-config:/home/node/.looptroop \
   -v "$PROJECT":"$PROJECT" -w "$PROJECT" \
   looptroopai/looptroop:latest
@@ -584,6 +588,7 @@ docker run -p 127.0.0.1:3000:3000 \
   -e LOOPTROOP_BACKEND_HOST=0.0.0.0 \
   -e LOOPTROOP_API_TOKEN="$(openssl rand -hex 32)" \
   -e LOOPTROOP_OPENCODE_BASE_URL=http://host.docker.internal:4096 \
+  -e OPENCODE_PASSWORD \
   -v looptroop-config:/home/node/.looptroop \
   -v "$PROJECT":"$PROJECT" -w "$PROJECT" \
   looptroopai/looptroop:latest
@@ -599,6 +604,7 @@ docker run -p 127.0.0.1:3000:3000 `
   -e LOOPTROOP_BACKEND_HOST=0.0.0.0 `
   -e LOOPTROOP_API_TOKEN=$Token `
   -e LOOPTROOP_OPENCODE_BASE_URL=http://host.docker.internal:4096 `
+  -e OPENCODE_PASSWORD `
   -v "${Project}:${Project}" -w $Project `
   looptroopai/looptroop:latest
 ```
@@ -638,6 +644,7 @@ docker run --network host --user "$(id -u):$(id -g)" \
   -e HOME=/tmp \
   -e LOOPTROOP_CONFIG_DIR=/workspace/.looptroop \
   -e LOOPTROOP_OPENCODE_BASE_URL=http://127.0.0.1:4096 \
+  -e OPENCODE_PASSWORD \
   -v "$PROJECT":"$PROJECT" -w "$PROJECT" \
   -v "$HOME/.looptroop:/workspace/.looptroop" \
   looptroopai/looptroop:latest
@@ -681,14 +688,14 @@ See the [API Reference](api-reference.md).
 
 ::: details What happens during startup?
 
-The preflight handles dependency updates, security audit fixes, optional same-major OpenCode CLI maintenance, and port checks. Dependency proposals must pass npm's normal peer resolution before they can change the checkout; incompatible releases are held rather than forced. OpenCode CLI maintenance is skipped unless opted in, and never changes its major version. Normal startup prints a short summary of maintenance changes (previous → new version) and releases held by the age or compatibility gates.
+The preflight handles dependency updates, security audit fixes, optional OpenCode CLI maintenance, and port checks. Dependency proposals must pass npm's normal peer resolution before they can change the checkout; incompatible releases are held rather than forced. OpenCode CLI maintenance is skipped unless opted in. It upgrades OpenCode 2 only, and reports an OpenCode 1 install without changing it. Normal startup prints a short summary of maintenance changes (previous → new version) and releases held by the age or compatibility gates.
 
 For the full preflight specification, see [Operations Guide](operations.md).
 :::
 
 ::: details Useful startup flags
 
-- **`npm run dev --opencode-logs=all`:** full OpenCode DEBUG logs in your terminal (starts OpenCode with `--print-logs --log-level DEBUG`).
+- **`npm run dev --opencode-logs=all`:** full OpenCode DEBUG logs in your terminal (starts OpenCode with `--print-logs --log-level debug`).
 - **`npm run dev --lan`:** binds the frontend to the local network, prints LAN URLs and a QR code. Backend and OpenCode stay on loopback, while documentation links continue to use the hosted site. This way you can connect to the app via mobile or another computer on the same network.
 
 For non-mutating startup, forced maintenance, and manual maintenance commands, see [Operations Guide](operations.md).

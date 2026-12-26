@@ -196,6 +196,10 @@ Check, Require, and Run are deliberately different. Check and Require execute re
 
 This is the one execution-band phase where LoopTroop can enable setup-scoped `websearch` and `webfetch` so the agent can look up official release or launcher metadata when repository files do not identify a required tool artifact locally.
 
+Web search also needs a search provider in your OpenCode config, such as
+`"websearch": { "provider": "exa" }`. Without one, a search waits about a minute
+for a choice nobody makes, then fails. `webfetch` needs no setup.
+
 If an attempt fails:
 
 1. LoopTroop appends an execution-setup retry note.

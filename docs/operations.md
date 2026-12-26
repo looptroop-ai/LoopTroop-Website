@@ -161,7 +161,7 @@ Project `PATH` additions do not displace canonical OpenCode; override with
 
 If you have not set an OpenCode address and the default `127.0.0.1:4096` is held
 by a server LoopTroop cannot use, for example an `opencode serve` you started by
-hand, which in OpenCode v2 makes up its own password, LoopTroop leaves it alone
+hand, which makes up its own password, LoopTroop leaves it alone
 and starts its own OpenCode on the next free port. `looptroop start` and
 `looptroop open` print where it went. An address you set is never moved.
 
@@ -283,7 +283,6 @@ it up.
 | Start the full local stack | `npm run dev` |
 | Start once with dependency/audit maintenance | `LOOPTROOP_DEV_MAINTENANCE=1 npm run dev` |
 | Skip only the local OpenCode CLI upgrade | `LOOPTROOP_DEV_SKIP_OPENCODE_UPGRADE=1 npm run dev` |
-| Inherit your external OpenCode permission mode | `LOOPTROOP_OPENCODE_PERMISSION_MODE=inherit npm run dev` |
 | Share the dashboard on a trusted local network | `npm run dev --lan` |
 | Print full managed OpenCode DEBUG logs in the terminal | `npm run dev --opencode-logs=all` |
 | Force all startup maintenance now | `LOOPTROOP_DEV_FORCE_MAINTENANCE=1 npm run dev` |
@@ -366,7 +365,7 @@ Before those services launch, LoopTroop runs a dev preflight that:
 - holds newer releases that are still inside that 7-day delay or conflict with the current peer dependency graph; automatic maintenance never retries with `--force` or `--legacy-peer-deps`
 - previews `npm audit fix` lockfile changes with the same peer resolver, recognizes npm's expected exit code when unresolved findings remain, and runs the fix only when the proposal is compatible and every proposed npm package version has passed the same 7-day delay
 - retries temporary npm audit transport or malformed-response failures once, then defers that audit without stamping it complete so an external registry outage cannot prevent the application or a boot-enabled service from starting
-- upgrades the installed OpenCode CLI only when maintenance is opted in, using a verified stable version within the same major
+- upgrades an installed OpenCode 2 CLI only when maintenance is opted in, using a verified stable version; an OpenCode 1 install is reported and left unchanged
 - checks and reclaims only stale LoopTroop-owned processes on configured ports
 - refuses to kill unrelated port occupants and reports which process still owns the conflicting port
 - writes the last successful preflight snapshot to `tmp/dev-preflight-report.json`
@@ -376,13 +375,13 @@ Before those services launch, LoopTroop runs a dev preflight that:
 
 `npm run dev` also resolves the local OpenCode server endpoint before the dev services launch:
 
-- **Reuse:** if the configured address responds to an authenticated OpenCode v1 or v2 API, `npm run dev` reuses that running instance and detects its protocol.
+- **Reuse:** if an OpenCode server, version 2.2.6 or newer, answers at the configured address and accepts LoopTroop's credentials, `npm run dev` reuses that running instance.
 - **Explicit base URL guard rail:** if an explicitly configured local `LOOPTROOP_OPENCODE_BASE_URL` is occupied by a non-OpenCode process, startup stops and asks you to choose another URL. If OpenCode rejects the configured credentials, startup stops with a credential-specific error. Automatic port fallback only applies to the default local address.
-- **Port fallback:** if the default OpenCode port (`4096`) is occupied by another process, returns an unrecognized HTTP response (including a 5xx response), or rejects the configured credentials, `npm run dev` scans for the next free port and starts OpenCode there instead. An explicitly configured local URL stays strict and stops on an unrecognized response or rejected credentials.
-- **Permission mode:** when `npm run dev` starts the managed OpenCode server, it sets `OPENCODE_PERMISSION='"allow"'` by default. LoopTroop also applies a complete ordered permission policy to every session before each prompt, explicitly allowing `external_directory` and `doom_loop` for trusted unattended work before applying any phase-specific restrictions. If OpenCode still emits an unexpected permission request, LoopTroop answers it automatically with `always`; a failed reply aborts the session immediately so normal retry or blocked-error handling can proceed instead of leaving the ticket idle. Set `LOOPTROOP_OPENCODE_PERMISSION_MODE=inherit` to leave any existing OpenCode permission environment untouched; session-level policies still apply.
+- **Port fallback:** if the default OpenCode port (`4096`) is occupied by another process, answers with an unsupported OpenCode version or an unrecognized HTTP response (including a 5xx response), or rejects the configured credentials, `npm run dev` scans for the next free port and starts OpenCode there instead. An explicitly configured local URL stays strict and stops on an unsupported or unrecognized response or rejected credentials.
+- **Permissions:** LoopTroop applies a complete ordered permission policy to every session before each prompt, explicitly allowing all actions and `external_directory` for trusted unattended work before applying any phase-specific restrictions. If OpenCode still emits an unexpected permission request, LoopTroop replies `once`, or `reject` when the session policy or workflow guard blocks the operation; a failed reply aborts the session so normal retry or blocked-error handling can proceed instead of leaving the ticket idle.
 - **LAN and trusted same-origin proxies:** start with `npm run dev --lan` only when exposing the frontend directly on a trusted local network. The startup summary prints LAN URLs and a QR code for mobile testing, while backend API and OpenCode remain loopback-only behind the Vite dev proxy. A trusted same-origin proxy such as Tailscale Serve can instead front the ordinary loopback Vite server. Vite answers only host names it trusts: `localhost`, IP addresses and `*.ts.net`. Behind any other proxy, export Vite's own `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` with the proxy's host name (comma-separated, no scheme or port) before `npm run dev`, or Vite replies `Blocked request. This host ("…") is not allowed.` The dev proxy adds the API token to every request it forwards, so anyone who can open the frontend URL has full control of LoopTroop. On a LAN that is everyone on the network; behind Tailscale Serve it is every peer your tailnet's access rules let reach that port, so narrow those rules to your own devices. Use Serve, not Funnel: Funnel publishes the same `*.ts.net` name on the internet. For either route, before forwarding an API request to the loopback backend, Vite normalizes `Origin` only when the browser marks the request as same-origin and its `Origin` authority matches the incoming frontend `Host`. An unrelated site's `Origin` stays unchanged and the backend rejects it. Documentation links continue to use the hosted site. Under WSL, LoopTroop does not start a relay process; it prints a Windows Administrator PowerShell `netsh interface portproxy` + firewall one-liner, matching cleanup commands, and a Windows-side self-test instead. If the matching Windows network profile is Public, LoopTroop also prints the exact `Set-NetConnectionProfile ... -NetworkCategory Private` fix command. Router/AP client isolation still has to be checked manually if Windows-side self-tests pass but other devices cannot connect.
-- **Verbose OpenCode logs:** start with the existing `npm run dev --opencode-logs=all` option to print managed OpenCode logs in your terminal. The launcher adds `--print-logs` and adds `--log-level` only when the resolved CLI advertises a debug value, using that spelling. If help shows only a generic level parameter, it keeps the `DEBUG` spelling used by v1. A CLI without a supported debug value receives no `--log-level` flag. When daemon logging is not enabled, daemon-managed startup adds no logging flags and skips the help probe. Managed logs are also written to the normal OpenCode log directory. This option affects only servers started by the dev launcher; reused, remote, or mock OpenCode servers keep their own logging configuration. Treat DEBUG output as sensitive local troubleshooting data because it may include request or provider details.
-- **Provider error enrichment:** if OpenCode reports only `Provider returned error`, LoopTroop scans the newest local OpenCode logs for the same session and records the exact sanitized provider cause when available. By default it looks in `~/.local/share/opencode/log/`, considers ten candidate files, and reads at most 5 MiB per file; set `LOOPTROOP_OPENCODE_LOG_DIR` when reusing an external OpenCode server whose logs live elsewhere. This bounded diagnostic read is separate from complete DEBUG/history loads.
+- **Verbose OpenCode logs:** use `npm run dev --opencode-logs=all` to print managed OpenCode logs in your terminal. The dev launcher always starts OpenCode with `--log-level debug` and adds `--print-logs` for this option. The installed daemon adds both flags only when started with `--opencode-logs=all`. Managed logs are also written to the normal OpenCode log directory. The option affects only servers LoopTroop starts; reused, remote, or mock OpenCode servers keep their own logging configuration. Treat DEBUG output as sensitive local troubleshooting data because it may include request or provider details.
+- **Provider error enrichment:** if a prompt request fails with only `Provider returned error`, or OpenCode's retry budget runs out, LoopTroop scans the newest local OpenCode logs for the same session and records the sanitized provider cause when it finds one. By default it looks in `~/.local/share/opencode/log/`, considers ten candidate files, and reads at most 5 MiB per file; set `LOOPTROOP_OPENCODE_LOG_DIR` when reusing an external OpenCode server whose logs live elsewhere. This bounded diagnostic read is separate from complete DEBUG/history loads.
 
 Complete DEBUG/history reads use the full available native OpenCode file set
 only when a user requests history, Go to top, bead navigation, or export.
@@ -406,10 +405,10 @@ prefix and upstream-deleted files cannot be recovered.
 > those bytes during the scan still fails rather than publishing mixed history,
 > and an unfinished final line is reread on the next scan.
 
-- **Ephemeral auth:** if neither `OPENCODE_PASSWORD` nor `OPENCODE_SERVER_PASSWORD` contains a nonblank value and a managed OpenCode server is about to start, LoopTroop generates a random password and shares it with the server and backend. A nonblank password is preserved. When run directly, `npm run dev:opencode` prints a newly generated password for manual sharing and never prints configured passwords. v2 uses the fixed username `opencode` and prefers `OPENCODE_PASSWORD`; v1 uses `OPENCODE_SERVER_USERNAME` and `OPENCODE_SERVER_PASSWORD`.
+- **Ephemeral auth:** if neither `OPENCODE_PASSWORD` nor `OPENCODE_SERVER_PASSWORD` contains a nonblank value and a managed OpenCode server is about to start, LoopTroop generates a random password and shares it with the server and backend. A nonblank password is preserved. When run directly, `npm run dev:opencode` prints a newly generated password for manual sharing and never prints configured passwords. The username is always `opencode`, and `OPENCODE_PASSWORD` takes precedence over `OPENCODE_SERVER_PASSWORD`.
 - **Ephemeral API token:** if `LOOPTROOP_API_TOKEN` is not set, `npm run dev` generates one for the backend and Vite dev proxy so local same-origin `/api/*` calls are protected without embedding the token in the frontend bundle.
 
-Normal `npm run dev` does not update dependencies or a globally installed OpenCode CLI. Dependency sync, npm audit remediation, and the OpenCode CLI upgrade are opt-in through `LOOPTROOP_DEV_MAINTENANCE=1`, or run explicitly with `npm run deps:sync`, `npm run audit:remediate`, and `npm run opencode:upgrade`. When opted in, maintenance is daily-gated through `tmp/dev-maintenance-state.json`: each task runs on the first local dev start of the day, then runs again only if its relevant inputs change later that day. OpenCode upgrades stay within the installed major and use a verified stable target. The supported methods are npm, bun, and curl; other methods or unavailable version metadata are deferred with a reason.
+Normal `npm run dev` does not update dependencies or a globally installed OpenCode CLI. Dependency sync, npm audit remediation, and the OpenCode CLI upgrade are opt-in through `LOOPTROOP_DEV_MAINTENANCE=1`, or run explicitly with `npm run deps:sync`, `npm run audit:remediate`, and `npm run opencode:upgrade`. When opted in, maintenance is daily-gated through `tmp/dev-maintenance-state.json`: each task runs on the first local dev start of the day, then runs again only if its relevant inputs change later that day. OpenCode upgrades apply to OpenCode 2 only and use a verified stable target; an OpenCode 1 install is reported and left unchanged. The supported methods are npm, bun, and curl; other methods or unavailable version metadata are deferred with a reason.
 
 "Verify-only" is scoped to dependencies, and preflight still performs three actions on your machine:
 
@@ -421,7 +420,7 @@ The last two exist so a crashed session does not block the next start. They appl
 
 Audit failure handling distinguishes external availability from local integrity. Registry timeouts, connection errors, rate limits, service errors, and malformed audit responses are retried once and then reported as deferred without blocking normal startup. Because a deferred audit is not recorded as successful, the next eligible startup retries it. Local failures such as an unreadable lockfile, an invalid staged lockfile, or a failed dependency application remain startup-blocking. The standalone `npm run audit:remediate` command remains strict and exits unsuccessfully for either category so explicit maintenance and automation can detect incomplete work.
 
-The 7-day release delay applies to direct npm package updates selected by dependency sync and to all npm package versions proposed by audit remediation. Before changing the live checkout, LoopTroop resolves proposed package and lock files in a temporary directory, then validates the result with `npm ci --dry-run` under npm's normal peer-dependency rules. Incompatible direct releases are held while compatible candidates can still proceed; related candidates are reconsidered together so a supporting package can unlock a previously incompatible update. If npm rejects a registry-hosted tarball as a remote URL during a direct-update preview, LoopTroop holds only the triggering direct update and retries it on the next daily check; it never loosens npm's remote-package policy. A rejected URL from any host other than the configured npm registry remains an error. Audit remediation is all-or-nothing: if npm rejects the proposed graph, or proposes any package version that is too fresh or whose publish time cannot be verified, LoopTroop holds the entire `npm audit fix` attempt. Every held-package detail states its specific cause: an incomplete 7-day release-safety period with the exact eligibility timestamp, unavailable npm metadata, a non-comparable version, an incompatible peer dependency with npm's exact constraint, or a registry-tarball policy hold. Accepted proposals are applied with `npm ci`; if that fails, the previous package files and dependency graph are restored. Automatic maintenance never bypasses npm conflicts with `--force` or `--legacy-peer-deps`. OpenCode CLI upgrades use the same-major policy above; the v1 SDK dependency follows normal package maintenance.
+The 7-day release delay applies to direct npm package updates selected by dependency sync and to all npm package versions proposed by audit remediation. Before changing the live checkout, LoopTroop resolves proposed package and lock files in a temporary directory, then validates the result with `npm ci --dry-run` under npm's normal peer-dependency rules. Incompatible direct releases are held while compatible candidates can still proceed; related candidates are reconsidered together so a supporting package can unlock a previously incompatible update. If npm rejects a registry-hosted tarball as a remote URL during a direct-update preview, LoopTroop holds only the triggering direct update and retries it on the next daily check; it never loosens npm's remote-package policy. A rejected URL from any host other than the configured npm registry remains an error. Audit remediation is all-or-nothing: if npm rejects the proposed graph, or proposes any package version that is too fresh or whose publish time cannot be verified, LoopTroop holds the entire `npm audit fix` attempt. Every held-package detail states its specific cause: an incomplete 7-day release-safety period with the exact eligibility timestamp, unavailable npm metadata, a non-comparable version, an incompatible peer dependency with npm's exact constraint, or a registry-tarball policy hold. Accepted proposals are applied with `npm ci`; if that fails, the previous package files and dependency graph are restored. Automatic maintenance never bypasses npm conflicts with `--force` or `--legacy-peer-deps`. OpenCode CLI upgrades stay on OpenCode 2.
 
 ## 4. Maintenance Commands
 
@@ -460,11 +459,11 @@ Routine dependency updates are handled by Renovate rather than by local tooling,
 | Ships to users | Runtime dependencies and the frontend packages Vite bundles into the client share one pull request, patch and minor only |
 | Dev tooling | Every other dev dependency (build, lint, test and type packages, TypeScript, Tailwind) shares one pull request, patch and minor only |
 | CI and container | GitHub Actions updates and Dockerfile base-image digest refreshes share one pull request. Actions are pinned to commit SHAs and the base image to its digest |
-| CI tools | Bun, pnpm, Yarn and both OpenCode test lanes share one pull request for patch and minor updates. Major updates stay separate per package and retain the major label |
+| CI tools | Bun, pnpm, Yarn and the OpenCode test lane share one pull request for patch and minor updates. Major updates stay separate per package and retain the major label |
 | Toolchain | The build Node in `.nvmrc`, npm in `packageManager` and the Dockerfile base move together in one pull request. Workflows read `.nvmrc` with `node-version-file`, so nothing else needs editing |
 | Node floor | `engines.node` moves on its own, to the newest Node release that has been out for 90 days in the same major |
 | Major updates | One pull request each, except packages that have to move together: React with react-dom and their types, Vite with its React plugin, the Drizzle pair, Tailwind with its Vite plugin, node with npm, and families Renovate groups itself such as CodeMirror, Radix, ESLint and the artifact actions |
-| Lockfile refresh | One weekly pull request covers the root lockfile and all five CI-tool lockfiles, Monday to Wednesday. It resolves against the registry as it stood 7 days earlier |
+| Lockfile refresh | One weekly pull request covers the root lockfile and all four CI-tool lockfiles, Monday to Wednesday. It resolves against the registry as it stood 7 days earlier |
 | Dependency dashboard | One issue listing every update Renovate knows about and why it has not shipped |
 
 Renovate rebases its pull requests only when they conflict with `main`, so merging one no longer sets off a CI run for every other open one. `main` requires a branch to be up to date, so before merging a Renovate pull request that has fallen behind, tick the rebase box in its description and wait for its checks. Don't use GitHub's **Update branch** button: that commit isn't Renovate's, and Renovate stops maintaining a branch someone else has committed to.
@@ -472,9 +471,8 @@ Renovate rebases its pull requests only when they conflict with `main`, so mergi
 Dependencies with additional constraints:
 
 - **`drizzle-orm` and `drizzle-kit`** move together on the `rc` tag and stay exact-pinned. A global install re-resolves ranges on the user's machine and ignores the lockfile, so a loose range would ship an untested release candidate.
-- **`@opencode-ai/sdk`** remains the transport dependency for OpenCode v1. Local dependency sync age-exempts it and can update it immediately; Renovate still proposes it in its own reviewed pull request under the ordinary seven-day maturity window. The OpenCode CLI is separate and uses the same-major opt-in upgrade path above. If an SDK update changes its server compatibility requirement, update the documented minimum OpenCode version in that pull request.
 - **`esbuild`** gets its own pull request and stays exact-pinned, because `package.json` approves its install script by version. Update that approval in the same pull request.
-- CI tools stay exact-pinned. Yarn stays on Classic because the install checks use its global-install channel. The OpenCode v1 and v2 manifests remain on their respective majors, even when their patch and minor updates share a pull request.
+- CI tools stay exact-pinned. Yarn stays on Classic because the install checks use its global-install channel. The OpenCode manifest stays on OpenCode 2.
 - **`@types/node`** is held below the next major so it cannot drift ahead of the supported runtime and hide use of newer APIs.
 - **`typescript`** is held below 6.1 until `typescript-eslint` accepts a newer TypeScript in its peer range.
 
@@ -552,7 +550,7 @@ with no arguments prints all of them.
 | Script | Purpose |
 | --- | --- |
 | `dev` | Full stack: frontend, backend, OpenCode watcher, and dev preflight. **Standard start command.** In-app documentation links point at the hosted docs site. |
-| `dev:app` | Frontend and backend only: no OpenCode watcher. Use when OpenCode is already running externally. Note: this bypasses the `predev` preflight (the `predev` hook only runs for `dev`), so dependency sync, npm audit, OpenCode upgrade, port-conflict cleanup, and the auto-generated `OPENCODE_SERVER_PASSWORD` / `LOOPTROOP_API_TOKEN` are skipped. Set those yourself when needed. |
+| `dev:app` | Frontend and backend only: no OpenCode watcher. Use when OpenCode is already running externally. Note: this bypasses the `predev` preflight (the `predev` hook only runs for `dev`), so dependency sync, npm audit, OpenCode upgrade, port-conflict cleanup, and the auto-generated `OPENCODE_PASSWORD` / `LOOPTROOP_API_TOKEN` are skipped. Set those yourself when needed. |
 | `dev:frontend` | Vite dev server only. |
 | `dev:backend` | Backend Hono API server only. |
 | `dev:opencode` | OpenCode watcher only. |
@@ -574,7 +572,7 @@ The frontend dev server pre-optimizes its complete declared browser dependency s
 | `verify:published` | Install a **published** release from its real feed using the documented command, start it, check the health endpoint, and remove it again. Needs network access and a version that is actually published; for example, `-- --channel npm --version X.Y.Z` runs a channel, while `-- --plan --tier weekly` lists the legs without running any. The Published install smoke workflow normally drives this rather than a person. |
 | `deps:sync` | Preview direct dependency updates with npm peer resolution, apply compatible releases with `npm ci`, hold conflicts, then refresh the daily-maintenance stamp. |
 | `audit:remediate` | Preview the gated npm audit remediation in isolation, hold incompatible proposals, and apply accepted lockfiles with `npm ci`. |
-| `opencode:upgrade` | Run only the OpenCode CLI upgrade step within the installed major when a stable target and supported install method are verified, then refresh the daily-maintenance stamp. |
+| `opencode:upgrade` | Run only the OpenCode 2 CLI upgrade step when a stable target and supported install method are verified, then refresh the daily-maintenance stamp. |
 | `diagnose:stall` | Generate a runtime diagnostics report under `tmp/diagnostics/`. |
 
 ### Tests And Code Quality
@@ -641,13 +639,11 @@ The app database is runtime-bootstrapped by `server/db/init.ts`. The committed m
 | `LOOPTROOP_DEV_SKIP_OPENCODE_UPGRADE=1` | Skip the automatic local OpenCode CLI upgrade during `npm run dev` |
 | `LOOPTROOP_DEV_FORCE_MAINTENANCE=1` | Bypass the once-per-day maintenance gate and force all startup maintenance checks now |
 | `LOOPTROOP_OPENCODE_MODE` | Set to `mock` to use the mock adapter instead of a live OpenCode transport |
-| `LOOPTROOP_OPENCODE_PERMISSION_MODE` | Set to `inherit` to skip setting `OPENCODE_PERMISSION='"allow"'` when `npm run dev` starts a managed OpenCode server; by default LoopTroop sets permissive mode automatically for local trusted sessions |
-| `LOOPTROOP_OPENCODE_LOGS=all` | Direct watcher fallback for `npm run dev:opencode`; selects supported logging flags from the resolved CLI's `serve --help` output when it launches managed OpenCode |
+| `LOOPTROOP_OPENCODE_LOGS=all` | Direct watcher fallback for `npm run dev:opencode`; adds `--print-logs` when it launches managed OpenCode |
 | `LOOPTROOP_OPENCODE_LOG_DIR` | Optional OpenCode log directory used to enrich generic provider errors from an external or nonstandard OpenCode server; default lookup is `~/.local/share/opencode/log/` |
 | `CHOKIDAR_USEPOLLING` | Governs both the frontend (Vite) and backend file watchers. Leave unset for auto-detection (native watching everywhere except WSL on a Windows-mounted drive). Set to `1` to force polling or `0` to force native watching |
-| `OPENCODE_PASSWORD` | v2 Basic auth password; used when nonblank and passed exactly as provided |
-| `OPENCODE_SERVER_USERNAME` | v1 Basic auth username; defaults to `opencode`. v2 always uses `opencode` |
-| `OPENCODE_SERVER_PASSWORD` | v1 Basic auth password and v2 fallback when `OPENCODE_PASSWORD` is blank or unset; managed children get an ephemeral password only when both variables are blank or unset |
+| `OPENCODE_PASSWORD` | OpenCode Basic auth password (the username is always `opencode`); used when nonblank and passed exactly as provided |
+| `OPENCODE_SERVER_PASSWORD` | Fallback when `OPENCODE_PASSWORD` is blank or unset; managed children get an ephemeral password only when both variables are blank or unset |
 
 Default local service addresses:
 
@@ -678,7 +674,7 @@ LoopTroop accepts API tokens through either `x-looptroop-token` or `Authorizatio
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/health` | Backend availability, timestamp, and uptime |
-| `GET /api/health/opencode` | OpenCode availability, protocol/version, and authentication advice without catalog discovery; retains `models: []` in live mode |
+| `GET /api/health/opencode` | OpenCode availability, version, and authentication advice without catalog discovery; retains `models: []` in live mode |
 | `GET /api/models` | Models available from configured providers, with separate discovery errors |
 | `GET /api/health/startup` | Startup storage/runtime snapshot used by the UI restore popup and mounted-drive warning surfaces |
 | `POST /api/health/startup/restore-notice/dismiss` | Persist dismissal of the one-time startup restore popup |
@@ -841,10 +837,10 @@ When using `npm run dev`, port resolution and basic auth are handled automatical
 > `X-LoopTroop-Token` is also the wrong credential there: an installed daemon
 > mints its own into `daemon.json`.
 
-1. Ensure OpenCode is running: `opencode serve`. Start it with the same `OPENCODE_PASSWORD` the backend has: without one, OpenCode v2 makes up a new password at every start, and the backend cannot sign in (see step 4).
+1. Ensure OpenCode is running: `opencode serve`. Start it with the same `OPENCODE_PASSWORD` the backend has: without one, OpenCode makes up a new password at every start, and the backend cannot sign in (see step 4).
 2. Ping the backend health endpoint: `curl http://127.0.0.1:3000/api/health/opencode`. If you configured `LOOPTROOP_API_TOKEN`, include `-H "X-LoopTroop-Token: $LOOPTROOP_API_TOKEN"`.
 3. If OpenCode is on a non-default port, set `LOOPTROOP_OPENCODE_BASE_URL`, for example `export LOOPTROOP_OPENCODE_BASE_URL=http://127.0.0.1:4097`.
-4. For an external server with Basic auth, configure matching credentials in LoopTroop's environment. v2 uses username `opencode` and `OPENCODE_PASSWORD` (falling back to `OPENCODE_SERVER_PASSWORD`); v1 uses `OPENCODE_SERVER_USERNAME` and `OPENCODE_SERVER_PASSWORD`.
+4. For an external server with Basic auth, configure matching credentials in LoopTroop's environment. LoopTroop signs in as `opencode` with `OPENCODE_PASSWORD`, falling back to `OPENCODE_SERVER_PASSWORD`.
 5. If LoopTroop only records generic provider failures, inspect the newest files under `~/.local/share/opencode/log/` or point `LOOPTROOP_OPENCODE_LOG_DIR` at the external server's log directory so LoopTroop can enrich those errors.
 
 ## 12. Watcher and WSL Performance Notes
