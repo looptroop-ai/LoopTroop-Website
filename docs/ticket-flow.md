@@ -370,6 +370,10 @@ The state machine metadata directly drives the React user interface. Developers 
 | Other cancelable non-terminal statuses | `cancel` | Cancellation is not limited to gates. |
 | Any status but the interview | answer/skip AI questions, skip all pending questions, stop the countdown | A model can request human input mid-session without changing the main ticket status; answering or skipping unblocks that live session in place. Answering and **Skip** affect the selected request. When more than one question is waiting, **Skip all** covers every request pending across all model tabs when confirmed, including arrivals while entering a reason. Skipping takes an optional reason and is recorded in the skip trail; a bulk skip applies the same reason to each request. Requests can fail independently, and failed skips remain pending for retry. Which statuses can ask is a setting rather than a property of the phase, except for the interview, which generates its own questions and never uses the tool. Each question waits for a configured window and then refuses itself, attributed to `timeout` rather than to a person. Waiting does not consume the step's working time. See [Configuration → AI Questions](configuration.md#ai-questions). |
 
+### Unattended Mode
+
+A ticket that locked [Unattended mode](configuration.md#unattended-mode) takes the approval, Skip All, and Finish Without Merge actions above by itself. The daemon sweeps waiting tickets every two seconds and calls the same routes the interface calls, so content hashes, the execution band, and validation apply as usual. It never merges and it leaves `BLOCKED_ERROR` alone.
+
 ### Planning Edit Restarts
 Approved interview and PRD documents can still be edited manually while in planning (before `PRE_FLIGHT_CHECK`). Saving manual changes triggers session cancellation downstream to keep artifacts consistent:
 - Editing **Interview** from PRD/Beads archives the approved interview, aborts downstream sessions, clears downstream drafts, saves/approves the edit, and jumps to `DRAFTING_PRD`.

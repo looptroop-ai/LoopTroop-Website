@@ -1256,6 +1256,7 @@ search: false
         *   choose `traditional/no-persona` mode when task is straightforward and single-focused, role handoffs are unnecessary, or user requests minimal setup.
         *   choose `persona/hats` mode when work naturally decomposes into distinct specialist phases or requires multi-role review.
     *   **Full AFK:** no human review until Manual QA Loop gate (unless blocking error).
+        *   The no-review part is available today as [Unattended mode](configuration.md#unattended-mode), which also finishes pull request review without merging. Choosing a path per ticket is not built.
     *   **Fast Plan:** short intake + AI-generated initial bead draft from plain-language request, then user reviews/edits selected beads before execution.
     *   **Near-Perfect:** full interview + PRD + Beads with editable artifacts and full council workflow.
 *   **Parallel ticketing + optional multi-repo workspace sets (dependency-aware + landing queue):**

@@ -272,8 +272,8 @@ LoopTroop applies configuration in three layers:
 | Layer | What it controls | When it applies |
 | --- | --- | --- |
 | Profile | App-wide baseline values | Advanced values preselect future-project choices; other supported values resolve through normal inheritance |
-| Project setting | Saved Manual QA, Git-hook, and folder-ignore choices, plus nullable AI-question overrides | Manual QA and the AI-question settings seed new tickets; Git-hook and folder-ignore policy stay project-scoped |
-| Ticket choice | Draft-only Manual QA and AI-question choices | Wins over the project choice when the ticket starts |
+| Project setting | Saved Manual QA, Git-hook, and folder-ignore choices, plus nullable Unattended mode and AI-question overrides | Manual QA, Unattended mode, and the AI-question settings seed new tickets; Git-hook and folder-ignore policy stay project-scoped |
+| Ticket choice | Draft-only Manual QA, Unattended mode, and AI-question choices | Wins over the project choice when the ticket starts |
 | Ticket start lock | Frozen planning-critical values captured on **Start** | Stays fixed for that ticket run |
 
 The Configuration dialog edits the singleton profile. Its collapsed **Advanced** section contains the defaults for Manual QA, Git-hook policy, and [LoopTroop folder ignore policy](#looptroop-folder-ignore-policy). The Project form copies those defaults into concrete saved choices for a newly attached project and exposes all three in Project **Advanced** before attachment. Restoring an existing project keeps its saved choices. Later Configuration edits affect only projects created after the edit.
@@ -288,6 +288,7 @@ Other project-level fields may still override the profile where supported. The p
 - `minCouncilQuorum`
 - `interviewQuestions`
 - `manualQaOverride`
+- `unattendedOverride`
 - `aiQuestionsOverride`
 - `aiQuestionWindowOverride`
 - `gitHookPolicy`
@@ -307,6 +308,7 @@ These values are captured before the ticket enters `SCANNING_RELEVANT_FILES` and
 | Coverage Follow-Up Budget | Interview follow-up budget is part of the approved planning envelope |
 | Interview / PRD / Beads Coverage Passes | Coverage-loop budgets must stay stable for that ticket |
 | Structured Output Retries | Repair behavior must stay stable across the ticket's structured phases |
+| [Unattended mode](#unattended-mode) effective value + source | A run must not start or stop passing its own approvals halfway through |
 | Manual QA effective value + source | The post-test route must not change after work starts; missing locks on older/in-progress tickets mean disabled |
 | AI Questions + AI Question Wait, with the source of each | Editing the profile at 3 a.m. must not change what an overnight run does mid-flight; missing locks on older/in-progress tickets mean the run may not ask |
 | Project Git-hook policy + project source | Repository-hook behavior must stay stable throughout setup, internal commits, and integration |
@@ -347,7 +349,7 @@ reported reload progress.
 - **Model selection is announced accessibly.** The selected model is the committed value (`aria-selected`); keyboard movement uses `aria-activedescendant` until a choice is committed. Closed pickers expose `aria-busy` during manual reload without changing the selection. Loading, connection failures, discovery timeouts, and other model-catalog errors are announced separately from an empty catalog. Other errors show their actual message.
 - **Duplicate model selection is prevented.** The main implementer is auto-included in the council, and the picker disables models already chosen in another council slot.
 - **Effort controls are conditional.** The effort / thinking picker only appears when the selected model advertises variants, and the saved variant is stored per slot.
-- **Advanced is collapsed by default.** Open it to set the Manual QA, Git-hook, and folder-ignore defaults copied into future projects; saving Configuration does not update projects that are already attached.
+- **Advanced is collapsed by default.** Open it to set the Manual QA, Git-hook, and folder-ignore defaults copied into future projects; saving Configuration does not update projects that are already attached. [Unattended mode](#unattended-mode) sits there too and is inherited, not copied, so it reaches every ticket that has not started.
 - **Numeric validation is strict.** All numeric fields must be whole numbers, and edits below or above a field's range show an error and block saving. AI Response Timeout, Execution Setup Timeout, Per-Iteration Timeout, and OpenCode Retry Grace Window keep total seconds as the saved value and show compact synchronized Minutes and Seconds editors inside the same field; changing either representation updates the other immediately. Coverage remains displayed in percent, while the API stores timeout/delay values in milliseconds.
 - **The `About` button opens a separate window for application and update details.** The version beside the header title opens the same window. A quiet monochrome icon appears beside that version only when a newer published release is available.
 
@@ -397,6 +399,7 @@ See [Customizing Prompts](prompts.md#_6-customizing-prompts) for the storage lay
 | [Min Council Quorum](#min-council-quorum) | 2 | 1 to 6 | AI Thinking | next planning phase |
 | [Max Interview Questions](#max-interview-questions) | 50 | 0 to 50 | AI Thinking | ticket start lock |
 | [Structured Output Retries](#structured-output-retries) | 1 | 0 to 5 | AI Thinking | ticket start lock |
+| [Unattended mode](#unattended-mode) | Off | On / Off | Advanced | ticket start lock |
 | [AI Questions](#ai-questions) | On | On / Off | Advanced | ticket start lock |
 | [AI Question Wait](#ai-question-wait) | 5 minutes | 1 to 60 whole minutes | Advanced | ticket start lock |
 | [Coverage Follow-Up Budget](#coverage-follow-up-budget) | 20 % | 0 to 100 % | Coverage | ticket start lock |
@@ -412,6 +415,37 @@ See [Customizing Prompts](prompts.md#_6-customizing-prompts) for the storage lay
 | [Tool Input Max Chars](#tool-input-max-chars) | 4,000 | 500 to 50,000 | Logging | live log formatting (cached briefly) |
 | [Tool Output Max Chars](#tool-output-max-chars) | 12,000 | 1,000 to 100,000 | Logging | live log formatting (cached briefly) |
 | [Tool Error Max Chars](#tool-error-max-chars) | 6,000 | 500 to 50,000 | Logging | live log formatting (cached briefly) |
+
+## Unattended mode
+
+**Type:** On / Off  
+**Default:** Off (`unattendedEnabled: false`)
+
+Unattended mode runs a ticket from start to a finished pull request without asking you anything. Turn it on in Configuration **Advanced** for every ticket, in a project, or on a single ticket. Project and ticket controls offer **Inherit / On / Off**. A ticket choice wins over the project's, and the project's wins over Configuration. The value and the level it came from are locked when you press **Start**, as `lockedUnattendedEnabled` and `lockedUnattendedSource`, and the ticket's **Details** dialog shows both.
+
+Here is what LoopTroop does at each point where it would normally wait for you:
+
+| Status | In Unattended mode |
+| --- | --- |
+| Interviewing | Skips every question once the first ones exist. The models answer them while drafting the PRD, as they do for any skipped question. |
+| Approving Interview, Approving Specs, Approving Blueprint | Approves, with the same checks as your click. |
+| Approving Workspace Setup | Approves a plan that passed validation. A plan that failed is regenerated at most twice and then waits for you, and so does one that comes back after three approvals. |
+| Reviewing Pull Request | Finishes without merging. The pull request stays a draft on GitHub for you to review and merge. |
+
+Things to know before you leave it running:
+
+- LoopTroop never merges. Nothing waits for CI before a merge, so that step stays with you.
+- Manual QA and AI questions are locked Off for the ticket, whatever their own settings say.
+- A ticket in [Blocked Error](ticket-flow.md#_9-retry-continue-and-blocked-error-semantics) waits for you. Nothing retries a failure on its own.
+- If you edit the setup plan while the workspace is being prepared, or after that step failed, the new approval waits for you.
+- If an approval is refused, the ticket stays where it is, the reason appears in its log, and LoopTroop tries again with a growing pause of up to five minutes.
+- One ticket per project runs from Checking Readiness to Cleaning Up, so a ticket waits at Approving Blueprint or Approving Workspace Setup while another one is executing.
+- Because nothing is merged, the next ticket of the same project starts from a base branch without the earlier ticket's changes, and the two pull requests can conflict.
+- It does not make a ticket faster or cheaper. The same models run the same steps.
+
+Afterwards you can tell what nobody reviewed: approval receipts and approved documents name `unattended` as the approver, and the **Skips** history records the skips as `system`.
+
+The setting cannot be changed after **Start**. If you want to decide those steps yourself on a ticket that is already running, cancel it and start a new one with Unattended mode off.
 
 ## Manual QA
 

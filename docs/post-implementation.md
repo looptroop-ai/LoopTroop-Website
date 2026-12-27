@@ -284,6 +284,10 @@ merge is verified, Cancel and Finish Without Merge cannot replace that recorded
 outcome. Repeating Merge during cleanup or after completion returns the
 recorded success.
 
+### 5.4 Unattended mode
+
+A ticket that locked [Unattended mode](configuration.md#unattended-mode) does not wait here. LoopTroop takes the finish-without-merge path itself, so the pull request stays a draft on GitHub, and the skip receipt records `system` as the one who decided. It never takes the merge path.
+
 ---
 
 ## 6. `CLEANING_ENV`: remove runtime state, keep the evidence
