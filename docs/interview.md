@@ -28,7 +28,7 @@ That means the interview is not a single prompt. It is a small workflow with its
 
 ### With Fast Track
 
-A [Fast Track](configuration.md#fast-track) ticket has a shorter interview. The main implementer asks up to five questions in one batch (`PROM_FAST_TRACK_INTERVIEW`). Answering or skipping them completes the interview: there is no council, no follow-up, no coverage check and no approval screen, and planning goes straight to the bead plan. A note left on a skipped question goes to the model that writes the plan. The interview cannot be edited afterwards. With the [Fast Track interview](configuration.md#fast-track-interview) Off, the ticket skips the phase entirely.
+A [Fast Track](configuration.md#fast-track) ticket has a shorter interview. The main implementer asks up to five questions in one batch (`PROM_FAST_TRACK_INTERVIEW`). When nothing is unclear it asks none, and the ticket goes straight to the bead plan without waiting for you. Answering or skipping them completes the interview: there is no council, no follow-up, no coverage check and no approval screen, and planning goes straight to the bead plan. A note left on a skipped question goes to the model that writes the plan. The interview cannot be edited afterwards. With the [Fast Track interview](configuration.md#fast-track-interview) Off, the ticket skips the phase entirely.
 
 ## 3. How Questions Are Designed
 

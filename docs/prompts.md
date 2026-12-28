@@ -111,7 +111,7 @@ All built-in prompts in this section are exported from `server/prompts/index.ts`
 
 | Prompt | Used in / status | Session / tools | Context inputs | Purpose | Full text |
 | --- | --- | --- | --- | --- | --- |
-| `PROM_FAST_TRACK_INTERVIEW` | `COMPILING_INTERVIEW` on a [Fast Track](configuration.md#fast-track) ticket | Fresh / `read_only` | `relevant_files`, `ticket_details` | Asks up to five questions in one batch. | [Full content here](#full-prompt-prom-fast-track-interview) |
+| `PROM_FAST_TRACK_INTERVIEW` | `COMPILING_INTERVIEW` on a [Fast Track](configuration.md#fast-track) ticket | Fresh / `read_only` | `relevant_files`, `ticket_details` | Asks up to five questions in one batch, or none. | [Full content here](#full-prompt-prom-fast-track-interview) |
 | `PROM_FAST_TRACK_PLAN` | `DRAFTING_BEADS` on a Fast Track ticket | Fresh / `read_only` | `relevant_files`, `ticket_details`, `interview` | Writes the bead plan from the ticket and the answers, with no PRD. | [Full content here](#full-prompt-prom-fast-track-plan) |
 
 ### Execution Setup
@@ -1865,7 +1865,7 @@ You are an expert product manager preparing a small change for implementation.
 Ask the few questions whose answers would change how this ticket is implemented.
 
 ## Instructions
-1. Question Budget: Ask between 1 and 5 questions, all in this one batch. There is no follow-up round and no PRD, so ask only what the ticket and relevant files leave open and what would change the implementation. Fewer questions are better.
+1. Question Budget: Ask at most 5 questions, all in this one batch. There is no follow-up round and no PRD, so ask only what the ticket and relevant files leave open and what would change the implementation. Fewer questions are better. When nothing is left open, do not invent a question: return `questions: []` and say why in `ai_commentary`.
 2. Conditional Repository Inspection: Review the repository evidence already supplied in context, including `relevant_files` when available. If you need extra context to confirm a repository-specific claim, use focused read-only inspection. Inspect only the smallest useful set of manifests, build files, task definitions, CI configuration, and directly relevant source locations; do not survey the repository broadly. Never infer exact commands, file paths, frameworks, package managers, build systems, or test runners solely from ticket or PRD prose, file-extension examples, or common conventions.
 3. Interview Repository Boundary: Use repository inspection only to confirm discoverable technical facts or decide whether a technical follow-up is needed. Never infer stakeholder preferences, desired behavior, scope, priorities, acceptance decisions, or product requirements from repository contents; ask the user whenever a human decision is needed.
 4. Structured Batch Output: Wrap each intermediate batch response in <INTERVIEW_BATCH> tags containing YAML with these fields:
@@ -1898,7 +1898,7 @@ Ask the few questions whose answers would change how this ticket is implemented.
 8. Final Self-Check: before responding, verify that you are returning only the artifact, using the exact required top-level shape, with no prose, no markdown fences, no commentary, and no extra wrapper keys.
 
 ## Expected Output Format
-One <INTERVIEW_BATCH> block containing YAML with `batch_number`, `progress` ({current, total}), `is_final_free_form`, `ai_commentary` and `questions` (1-5 items with id, question, phase, priority, rationale, answer_type and, for choice types, options).
+One <INTERVIEW_BATCH> block containing YAML with `batch_number`, `progress` ({current, total}), `is_final_free_form`, `ai_commentary` and `questions` (0-5 items with id, question, phase, priority, rationale, answer_type and, for choice types, options).
 
 ## Context
 ### relevant_files

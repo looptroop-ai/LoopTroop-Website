@@ -385,6 +385,8 @@ SCANNING_RELEVANT_FILES
   → PRE_FLIGHT_CHECK → … → WAITING_PR_REVIEW          (no Manual QA)
 ```
 
+When the interview is On but the model has nothing to ask, the ticket goes from `COMPILING_INTERVIEW` straight to `DRAFTING_BEADS`.
+
 The interview and PRD edit routes answer `409` for these tickets, because there is no approval to restart from.
 
 ### Planning Edit Restarts
