@@ -416,7 +416,7 @@ That makes `InterviewQAView` resilient across reloads, view changes, and follow-
 - `SkipSummary` renders the **Skips** panel in the Full Log: one line per skip with its surface, item, and reason, eight lines at a time with the rest scrolling, and a header counting actions and items separately
 - a bottom `CollapsiblePhaseLogSection` keeps the live phase log available while the user answers questions
 
-The current batch can come from the persisted interview session snapshot or the latest SSE-driven batch. History groups are derived from the normalized question source (`compiled`, `prompt_follow_up`, `coverage_follow_up`, `final_free_form`) and rendered with user-facing labels such as `PROM4 Follow-ups` and `Coverage Follow-ups`.
+The current batch can come from the persisted interview session snapshot or the latest SSE-driven batch. History groups are derived from the normalized question source (`compiled`, `prompt_follow_up`, `coverage_follow_up`, `final_free_form`) and rendered with user-facing labels such as `PROM4 Follow-ups` and `Coverage Follow-ups`. A [Fast Track](configuration.md#fast-track) batch is titled **Fast Track Questions**.
 
 Approval panes use the same success-aware debounced UI-state pattern for editor drafts. While the active Interview Approval, Specs Approval, Blueprint Approval, or Workspace Setup Approval editor is editable, a shared **Draft autosave on** indicator beside **Save** reports pending, saving, saved, conflict, and failure states. Its relative last-save time refreshes every five seconds, and its hover text gives the exact local timestamp of the last server-acknowledged save. Historical and other read-only views do not show autosave as enabled.
 

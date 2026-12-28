@@ -102,7 +102,7 @@ to settle.
 | Ticket state machine | Canonical ticket statuses, legal transitions, blocked-error resume rules | `server/machines/ticketMachine.ts`, `server/machines/types.ts` |
 | Actor persistence and hydration | Snapshot reconciliation, safe restore, startup hydration of non-terminal tickets | `server/machines/persistence.ts`, `server/startup.ts` |
 | Phase orchestrators | Planning, approval, execution, retry, cleanup, and delivery logic | `server/workflow/*`, `server/phases/*` |
-| Unattended driver | Passes the human gates of tickets that locked Unattended mode, through the ticket routes, on a two-second sweep | `server/workflow/unattendedDriver.ts` |
+| Unattended driver | Passes the human gates of tickets that locked Unattended mode, and the valid setup plan of Fast Track tickets, through the ticket routes, on a two-second sweep | `server/workflow/unattendedDriver.ts` |
 | Council + structured output layer | Draft/vote/refine orchestration, tagged-output parsing, schema normalization, retry diagnostics | `server/council/*`, `server/structuredOutput/*`, `server/phases/parserTaggedStructuredOutput.ts`, `server/lib/structuredOutput*.ts` |
 | OpenCode integration | Session creation, prompting, event/question translation, ownership validation, blocked-error diagnostics | `server/opencode/*` |
 | SSE broadcaster + execution logging | Ticket-scoped fan-out, replay buffer, durable log ingestion, session-status log translation | `server/sse/broadcaster.ts`, `server/log/*`, `server/workflow/sessionStatusLogging.ts` |
@@ -331,6 +331,7 @@ Those phase timeouts exist to catch a stuck model, and a model blocked on a ques
 | Actor persistence and restore | `server/machines/persistence.ts` |
 | Workflow runner and phase dispatch | `server/workflow/runner.ts`, `server/workflow/phases/*` |
 | Unattended mode | `shared/unattended.ts`, `server/workflow/unattendedDriver.ts` |
+| Fast Track | `shared/fastTrack.ts`, the Fast Track branches in `server/workflow/phases/interviewPhase.ts` and `beadsPhase.ts` |
 | Planning phases | `server/phases/interview/*`, `server/phases/prd/*`, `server/phases/beads/*`, `server/phases/executionSetupPlan/*` |
 | Execution and delivery phases | `server/phases/preflight/*`, `server/phases/executionSetup/*`, `server/phases/execution/*`, `server/phases/finalTest/*`, `server/phases/manualQa/*`, `server/phases/integration/*`, `server/phases/cleanup/*` |
 | Ticket creation, initialization, and relevant-file preparation | `server/routes/ticketHandlers/crudHandlers.ts`, `server/storage/tickets.ts`, `server/ticket/initialize.ts`, `server/ticket/relevantFiles.ts`, `server/ticket/metadata.ts` |

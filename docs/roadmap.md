@@ -1256,8 +1256,9 @@ search: false
         *   choose `traditional/no-persona` mode when task is straightforward and single-focused, role handoffs are unnecessary, or user requests minimal setup.
         *   choose `persona/hats` mode when work naturally decomposes into distinct specialist phases or requires multi-role review.
     *   **Full AFK:** no human review until Manual QA Loop gate (unless blocking error).
-        *   The no-review part is available today as [Unattended mode](configuration.md#unattended-mode), which also finishes pull request review without merging. Choosing a path per ticket is not built.
+        *   The no-review part is available today as [Unattended mode](configuration.md#unattended-mode), which also finishes pull request review without merging. Choosing between the paths below is the [Fast Track](configuration.md#fast-track) setting.
     *   **Fast Plan:** short intake + AI-generated initial bead draft from plain-language request, then user reviews/edits selected beads before execution.
+        *   Available today as [Fast Track](configuration.md#fast-track): an optional short interview, then one model writes the bead plan for you to review. Investigation-only tickets, which stop after a report, are not built.
     *   **Near-Perfect:** full interview + PRD + Beads with editable artifacts and full council workflow.
 *   **Parallel ticketing + optional multi-repo workspace sets (dependency-aware + landing queue):**
     *   Multiple tickets per project can run in parallel using isolated worktrees and explicit ticket dependency metadata.

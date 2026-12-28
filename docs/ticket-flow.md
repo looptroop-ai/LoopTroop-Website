@@ -374,6 +374,19 @@ The state machine metadata directly drives the React user interface. Developers 
 
 A ticket that locked [Unattended mode](configuration.md#unattended-mode) takes the approval, Skip All, and Finish Without Merge actions above by itself. The daemon sweeps waiting tickets every two seconds and calls the same routes the interface calls, so content hashes, the execution band, and validation apply as usual. It never merges and it leaves `BLOCKED_ERROR` alone.
 
+### Fast Track
+
+A ticket that locked [Fast Track](configuration.md#fast-track) takes a shorter route through the same statuses. No status is added.
+
+```text
+SCANNING_RELEVANT_FILES
+  → COMPILING_INTERVIEW → WAITING_INTERVIEW_ANSWERS   (skipped when the Fast Track interview is Off)
+  → DRAFTING_BEADS → WAITING_BEADS_APPROVAL
+  → PRE_FLIGHT_CHECK → … → WAITING_PR_REVIEW          (no Manual QA)
+```
+
+The interview and PRD edit routes answer `409` for these tickets, because there is no approval to restart from.
+
 ### Planning Edit Restarts
 Approved interview and PRD documents can still be edited manually while in planning (before `PRE_FLIGHT_CHECK`). Saving manual changes triggers session cancellation downstream to keep artifacts consistent:
 - Editing **Interview** from PRD/Beads archives the approved interview, aborts downstream sessions, clears downstream drafts, saves/approves the edit, and jumps to `DRAFTING_PRD`.

@@ -64,6 +64,7 @@ Important columns:
 - coverage controls: `coverage_follow_up_budget_percent`, `max_coverage_passes`, `max_prd_coverage_passes`, `max_beads_coverage_passes`
 - Manual QA baseline: `manual_qa_enabled` (non-null boolean, default `true`)
 - Unattended mode baseline: `unattended_enabled` (non-null boolean, default `false`)
+- Fast Track baseline: `fast_track_enabled` (non-null boolean, default `false`) and `fast_track_interview_enabled` (non-null boolean, default `true`)
 - AI question baseline: `ai_questions_enabled` (non-null boolean, default `true`) and `ai_question_window` (milliseconds, default `300000`)
 - internal Git behavior: `git_hook_policy` (non-null text, default `validate_advisory`)
 - LoopTroop folder ignore destination: `ignore_mode` (non-null text, default `local`)
@@ -131,7 +132,7 @@ Important columns:
 
 - display/identity: `name`, `shortname`, `icon`, `color`, `folder_path`
 - saved project settings: `manual_qa_override`, `git_hook_policy`, `ignore_mode`
-- nullable overrides: `council_members`, `max_iterations`, `per_iteration_timeout`, `execution_setup_timeout`, `council_response_timeout`, `min_council_quorum`, `interview_questions`, `unattended_override`, `ai_questions_override`, `ai_question_window_override`
+- nullable overrides: `council_members`, `max_iterations`, `per_iteration_timeout`, `execution_setup_timeout`, `council_response_timeout`, `min_council_quorum`, `interview_questions`, `unattended_override`, `fast_track_override`, `fast_track_interview_override`, `ai_questions_override`, `ai_question_window_override`
 - sequencing: `ticket_counter`
 - metadata: `profile_id`
 
@@ -168,6 +169,7 @@ Important columns:
 - cancellation: `cancel_reason`
 - Manual QA and reconciliation: nullable Draft-only `manual_qa_override`, frozen `locked_manual_qa_enabled`, frozen `locked_manual_qa_source`, and monotonic `workflow_revision`
 - Unattended mode: nullable Draft-only `unattended_override`, frozen `locked_unattended_enabled` and `locked_unattended_source`
+- Fast Track: nullable Draft-only `fast_track_override` and `fast_track_interview_override`, frozen `locked_fast_track_enabled`, `locked_fast_track_source`, `locked_fast_track_interview_enabled` and `locked_fast_track_interview_source`
 - AI questions: nullable Draft-only `ai_questions_override` and `ai_question_window_override`, frozen `locked_ai_questions_enabled`, `locked_ai_questions_source`, `locked_ai_question_window`, and `locked_ai_question_window_source`
 - Git-hook behavior: frozen `locked_git_hook_policy` and `locked_git_hook_policy_source`; fresh schemas have no ticket-level Git-hook override
 - frozen-on-start settings: `locked_main_implementer`, `locked_main_implementer_variant`, `locked_council_members`, `locked_council_member_variants`, `locked_interview_questions`, `locked_coverage_follow_up_budget_percent`, `locked_max_coverage_passes`, `locked_max_prd_coverage_passes`, `locked_max_beads_coverage_passes`, `locked_structured_retry_count`
@@ -214,7 +216,7 @@ Operational notes:
 - `content` is typically a JSON string, even when the user-facing canonical document also exists as YAML/JSONL on disk
 - `phase_attempt` versions artifacts across retries, regenerations, and post-approval restarts for tracked phases
 - the database does **not** have a `file_path` column; API artifact payloads may expose `filePath`, but DB-backed artifacts currently return `null`
-- this table stores more than just final docs: examples include `interview`, `prd`, `beads`, `execution_setup_plan`, coverage artifacts, `approval_snapshot:*`, `ui_state:error_attention`, `cleanup_report`, `merge_report`, `final_test_report`, `pull_request_report`, and `unattended_setup_plan_attempts` (how often Unattended mode has regenerated or approved a setup plan)
+- this table stores more than just final docs: examples include `interview`, `prd`, `beads`, `execution_setup_plan`, coverage artifacts, `approval_snapshot:*`, `ui_state:error_attention`, `cleanup_report`, `merge_report`, `final_test_report`, `pull_request_report`, and `unattended_setup_plan_attempts` (how often Unattended mode has regenerated or approved a setup plan, and how often Fast Track has approved one)
 - `skip_receipt:<surface>` rows are the append-only record of everything that got skipped. The surface is part of the artifact type: `interview_question`, `interview_all`, `interview_approval_mark_skipped`, `approval_with_gaps`, `close_unmerged`, `cancel_ticket`, and `opencode_question`. Each row carries a schema version, an idempotent `action_id`, the item, the phase and attempt, the ticket status before the action, the timestamp, and the reason as it read at that moment. Receipt identity is attempt-scoped: duplicate writes in one phase attempt are ignored, while the same action/item on a later attempt gets a new receipt. An interview bulk skip writes one summary row plus one row per item, all in a single transaction, which is what makes a forty-question Interview Skip All count as one action rather than forty-one skips. Manual QA is not in that list: it already wrote its own skip and waiver records, and the shared read API adapts those rather than adding a duplicate.
 - The AI question panel's **Skip all** sends a separate rejection for each OpenCode request. Each request has its own `action_id` and writes its summary plus question rows in one transaction. Requests can fail independently, so the whole panel operation is not a single transaction.
 - receipts are at schema version `2`. `skipped_by` widened from the literal `user` to `user | timeout | system`, because a question the wait ran out on was refused by nobody and filing that under a person's name is a lie the trail cannot walk back. Version `2` is the only version read. `opencode_question` rows additionally carry a `question_context` object with the request and session IDs, the configured window, the armed and deadline times, how many times another model reset the shared clock, the elapsed wall and active time, the sibling requests the same refusal covered, an expiry reason, and a quorum-impact note where one applies. It is on the receipt because the request itself is gone the moment OpenCode is told, leaving no current state to read.
@@ -555,7 +557,7 @@ These match the hot runtime paths: ticket board/status queries, phase-attempt ve
 > the schema state.
 
 Both databases record their schema version in `PRAGMA user_version`, currently
-`4` for each. A new database file is created with the current schema and
+`5` for each. A new database file is created with the current schema and
 stamped with that version in one transaction, so a first start interrupted
 halfway leaves a file that is still new rather than one with tables and no
 version. A database at any other version is refused at startup before any

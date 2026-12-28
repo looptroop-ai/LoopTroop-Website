@@ -288,6 +288,10 @@ recorded success.
 
 A ticket that locked [Unattended mode](configuration.md#unattended-mode) does not wait here. LoopTroop takes the finish-without-merge path itself, so the pull request stays a draft on GitHub, and the skip receipt records `system` as the one who decided. It never takes the merge path.
 
+### 5.5 Fast Track
+
+A [Fast Track](configuration.md#fast-track) ticket is tested and delivered as usual, but it has no Manual QA step.
+
 ---
 
 ## 6. `CLEANING_ENV`: remove runtime state, keep the evidence

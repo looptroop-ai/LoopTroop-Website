@@ -1,7 +1,7 @@
 # LLM Council
 
 > [!IMPORTANT]
-> **TL;DR:** LoopTroop uses a structured multi-model council (draft → vote → refine → verify) for every planning decision. Models compete independently before converging, so blind spots from any single provider are caught before execution begins.
+> **TL;DR:** LoopTroop uses a structured multi-model council (draft → vote → refine → verify) for every planning decision. The exception is a [Fast Track](configuration.md#fast-track) ticket, where the main implementer plans alone. Models compete independently before converging, so blind spots from any single provider are caught before execution begins.
 
 > [!TIP]
 > **Why use a Council?** Think of it like a design agency. If you hire one designer, you get one idea. If you hire three designers, have them pitch ideas independently, and then vote on the best elements from each, the final product is vastly superior. That's exactly what the LLM Council does for your code.

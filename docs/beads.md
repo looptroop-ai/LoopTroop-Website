@@ -51,6 +51,8 @@ What this page focuses on:
 
 ---
 
+On a [Fast Track](configuration.md#fast-track) ticket the plan comes from one call to the main implementer (`PROM_FAST_TRACK_PLAN`). It has no PRD behind it, so `prdRefs` is empty, and it skips the council vote, refinement, coverage check and expansion, so target files are empty too. You review and approve it on the same screen.
+
 ## 2. What An Approved Bead Contains
 
 A bead is the smallest unit LoopTroop will schedule for coding. It carries enough structure to drive execution without forcing the coding model to infer its own work order.

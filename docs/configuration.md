@@ -272,8 +272,8 @@ LoopTroop applies configuration in three layers:
 | Layer | What it controls | When it applies |
 | --- | --- | --- |
 | Profile | App-wide baseline values | Advanced values preselect future-project choices; other supported values resolve through normal inheritance |
-| Project setting | Saved Manual QA, Git-hook, and folder-ignore choices, plus nullable Unattended mode and AI-question overrides | Manual QA, Unattended mode, and the AI-question settings seed new tickets; Git-hook and folder-ignore policy stay project-scoped |
-| Ticket choice | Draft-only Manual QA, Unattended mode, and AI-question choices | Wins over the project choice when the ticket starts |
+| Project setting | Saved Manual QA, Git-hook, and folder-ignore choices, plus nullable Fast Track, Unattended mode and AI-question overrides | Manual QA, Fast Track, Unattended mode, and the AI-question settings seed new tickets; Git-hook and folder-ignore policy stay project-scoped |
+| Ticket choice | Draft-only Manual QA, Fast Track, Unattended mode, and AI-question choices | Wins over the project choice when the ticket starts |
 | Ticket start lock | Frozen planning-critical values captured on **Start** | Stays fixed for that ticket run |
 
 The Configuration dialog edits the singleton profile. Its collapsed **Advanced** section contains the defaults for Manual QA, Git-hook policy, and [LoopTroop folder ignore policy](#looptroop-folder-ignore-policy). The Project form copies those defaults into concrete saved choices for a newly attached project and exposes all three in Project **Advanced** before attachment. Restoring an existing project keeps its saved choices. Later Configuration edits affect only projects created after the edit.
@@ -289,6 +289,8 @@ Other project-level fields may still override the profile where supported. The p
 - `interviewQuestions`
 - `manualQaOverride`
 - `unattendedOverride`
+- `fastTrackOverride`
+- `fastTrackInterviewOverride`
 - `aiQuestionsOverride`
 - `aiQuestionWindowOverride`
 - `gitHookPolicy`
@@ -309,6 +311,7 @@ These values are captured before the ticket enters `SCANNING_RELEVANT_FILES` and
 | Interview / PRD / Beads Coverage Passes | Coverage-loop budgets must stay stable for that ticket |
 | Structured Output Retries | Repair behavior must stay stable across the ticket's structured phases |
 | [Unattended mode](#unattended-mode) effective value + source | A run must not start or stop passing its own approvals halfway through |
+| [Fast Track](#fast-track) and [Fast Track interview](#fast-track-interview), with the source of each | The two set which steps the ticket goes through |
 | Manual QA effective value + source | The post-test route must not change after work starts; missing locks on older/in-progress tickets mean disabled |
 | AI Questions + AI Question Wait, with the source of each | Editing the profile at 3 a.m. must not change what an overnight run does mid-flight; missing locks on older/in-progress tickets mean the run may not ask |
 | Project Git-hook policy + project source | Repository-hook behavior must stay stable throughout setup, internal commits, and integration |
@@ -400,6 +403,8 @@ See [Customizing Prompts](prompts.md#_6-customizing-prompts) for the storage lay
 | [Max Interview Questions](#max-interview-questions) | 50 | 0 to 50 | AI Thinking | ticket start lock |
 | [Structured Output Retries](#structured-output-retries) | 1 | 0 to 5 | AI Thinking | ticket start lock |
 | [Unattended mode](#unattended-mode) | Off | On / Off | Advanced | ticket start lock |
+| [Fast Track](#fast-track) | Off | On / Off | Advanced | ticket start lock |
+| [Fast Track interview](#fast-track-interview) | On | On / Off | Advanced | ticket start lock |
 | [AI Questions](#ai-questions) | On | On / Off | Advanced | ticket start lock |
 | [AI Question Wait](#ai-question-wait) | 5 minutes | 1 to 60 whole minutes | Advanced | ticket start lock |
 | [Coverage Follow-Up Budget](#coverage-follow-up-budget) | 20 % | 0 to 100 % | Coverage | ticket start lock |
@@ -435,17 +440,52 @@ Here is what LoopTroop does at each point where it would normally wait for you:
 Things to know before you leave it running:
 
 - LoopTroop never merges. Nothing waits for CI before a merge, so that step stays with you.
-- Manual QA and AI questions are locked Off for the ticket, whatever their own settings say.
+- Manual QA, AI questions and the [Fast Track interview](#fast-track-interview) are locked Off for the ticket, whatever their own settings say. The project and Configuration screens show those controls disabled while Unattended mode is On there.
 - A ticket in [Blocked Error](ticket-flow.md#_9-retry-continue-and-blocked-error-semantics) waits for you. Nothing retries a failure on its own.
 - If you edit the setup plan while the workspace is being prepared, or after that step failed, the new approval waits for you.
 - If an approval is refused, the ticket stays where it is, the reason appears in its log, and LoopTroop tries again with a growing pause of up to five minutes.
 - One ticket per project runs from Checking Readiness to Cleaning Up, so a ticket waits at Approving Blueprint or Approving Workspace Setup while another one is executing.
 - Because nothing is merged, the next ticket of the same project starts from a base branch without the earlier ticket's changes, and the two pull requests can conflict.
-- It does not make a ticket faster or cheaper. The same models run the same steps.
+- It does not make a ticket faster or cheaper. The same models run the same steps. For a shorter run, use [Fast Track](#fast-track), alone or together with Unattended mode.
 
 Afterwards you can tell what nobody reviewed: approval receipts and approved documents name `unattended` as the approver, and the **Skips** history records the skips as `system`.
 
 The setting cannot be changed after **Start**. If you want to decide those steps yourself on a ticket that is already running, cancel it and start a new one with Unattended mode off.
+
+## Fast Track
+
+**Type:** On / Off  
+**Default:** Off (`fastTrackEnabled: false`)
+
+Fast Track is a short workflow for small changes. There is no model council and no PRD: the main implementer asks a few questions, writes the bead plan on its own, and the ticket then goes to coding, final testing and a pull request as usual. Turn it on in Configuration **Advanced** for every ticket, in a project, or on a single ticket. Project and ticket controls offer **Inherit / On / Off**, with the same order as other settings: ticket, then project, then Configuration. The value and the level it came from are locked when you press **Start**.
+
+| Step | With Fast Track |
+| --- | --- |
+| Scanning Relevant Files | Same as usual. |
+| Interview | One batch of up to five questions from the main implementer. No follow-ups, coverage check or approval screen. |
+| PRD | Skipped. |
+| Bead plan | The main implementer writes it from the ticket, the relevant files and your answers. No council vote, refinement, coverage check or expansion step, so beads list no target files. |
+| Approving Blueprint | You approve the plan. |
+| Approving Workspace Setup | LoopTroop approves a plan that passed validation and records `fast_track` as the approver. A plan that failed waits for you, and so does one you took back to edit or one that comes back after three approvals. |
+| Coding, final testing, delivery, Reviewing Pull Request | Same as usual. |
+| Manual QA | Off. |
+
+So after the questions, Fast Track waits for you twice: at the bead plan and at the pull request. [AI questions](#ai-questions) keep your setting. The ticket screens list only the steps a Fast Track ticket goes through.
+
+Only the main implementer is locked for a Fast Track ticket, so no council models are listed for it. Start still checks the configured council, as for any ticket.
+
+A Fast Track run has no second model's opinion and no coverage check for missing requirements. Use it for changes you can describe in a few sentences, and read the bead plan before you approve it.
+
+With [Unattended mode](#unattended-mode) On as well, the ticket runs from Start to a finished pull request without asking anything. The interview is Off, LoopTroop approves the plan itself, and the setup plan follows the Unattended rule above.
+
+The setting cannot be changed after **Start**.
+
+### Fast Track interview
+
+**Type:** On / Off  
+**Default:** On (`fastTrackInterviewEnabled: true`)
+
+It only applies to Fast Track tickets. With it On, the main implementer asks up to five questions before planning. With it Off, the plan is written from the ticket description and the relevant files alone. Unattended mode turns it Off, because it would skip every question anyway.
 
 ## Manual QA
 

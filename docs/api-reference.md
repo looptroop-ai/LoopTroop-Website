@@ -258,6 +258,8 @@ Example profile update payload:
   "saveChatSessions": true,
   "manualQaEnabled": true,
   "unattendedEnabled": false,
+  "fastTrackEnabled": false,
+  "fastTrackInterviewEnabled": true,
   "aiQuestionsEnabled": true,
   "aiQuestionWindow": 300000,
   "gitHookPolicy": "validate_advisory",
@@ -485,6 +487,8 @@ Create and update routes also accept optional project-level overrides for future
   "councilMembers": "[\"openai/gpt-5.4\",\"anthropic/claude-sonnet-4\"]",
   "manualQaOverride": true,
   "unattendedOverride": null,
+  "fastTrackOverride": null,
+  "fastTrackInterviewOverride": null,
   "aiQuestionsOverride": null,
   "aiQuestionWindowOverride": 600000,
   "gitHookPolicy": "use_native_hooks",
@@ -497,7 +501,7 @@ Create and update routes also accept optional project-level overrides for future
 }
 ```
 
-`unattendedOverride` accepts a boolean or `null`, where `null` inherits the profile's `unattendedEnabled`. See [Unattended mode](configuration.md#unattended-mode).
+`unattendedOverride` accepts a boolean or `null`, where `null` inherits the profile's `unattendedEnabled`. See [Unattended mode](configuration.md#unattended-mode). `fastTrackOverride` and `fastTrackInterviewOverride` work the same way. See [Fast Track](configuration.md#fast-track).
 
 `aiQuestionsOverride` and `aiQuestionWindowOverride` are nullable, and `null` means inherit from the profile. They cascade independently, so a project can set its own wait while taking the on/off answer from Configuration. The window accepts `60000` to `3600000` ms in multiples of `60000` (1–60 whole minutes).
 
@@ -583,14 +587,18 @@ Example ticket creation payload:
   "priority": 2,
   "manualQaOverride": null,
   "unattendedOverride": null,
+  "fastTrackOverride": null,
+  "fastTrackInterviewOverride": null,
   "aiQuestionsOverride": null,
   "aiQuestionWindowOverride": null
 }
 ```
 
-Create-ticket validation requires a non-empty title up to 500 characters. The optional description is capped at 50,000 characters, and `manualQaOverride` accepts a boolean or `null`. `unattendedOverride` and `aiQuestionsOverride` accept a boolean or `null`, and `aiQuestionWindowOverride` accepts `60000` to `3600000` ms in multiples of `60000`, or `null`; `null` means inherit from the project, then the profile. Update validation is slightly narrower: patched titles are capped at 200 characters, Manual QA, Unattended mode, and AI-question changes return `409` outside Draft, and `status` is API-protected so workflow transitions must go through the action routes below. Ticket create/update payloads do not accept `gitHookPolicy`; Git-hook policy belongs to the project.
+Create-ticket validation requires a non-empty title up to 500 characters. The optional description is capped at 50,000 characters, and `manualQaOverride` accepts a boolean or `null`. `unattendedOverride`, `fastTrackOverride`, `fastTrackInterviewOverride` and `aiQuestionsOverride` accept a boolean or `null`, and `aiQuestionWindowOverride` accepts `60000` to `3600000` ms in multiples of `60000`, or `null`; `null` means inherit from the project, then the profile. Update validation is slightly narrower: patched titles are capped at 200 characters, Manual QA, Fast Track, Unattended mode, and AI-question changes return `409` outside Draft, and `status` is API-protected so workflow transitions must go through the action routes below. Ticket create/update payloads do not accept `gitHookPolicy`; Git-hook policy belongs to the project.
 
 Ticket read responses expose `effectiveUnattendedEnabled` / `effectiveUnattendedSource`. An unattended ticket reads Manual QA and AI questions as off.
+
+They also expose `effectiveFastTrackEnabled` / `effectiveFastTrackSource` and `effectiveFastTrackInterviewEnabled` / `effectiveFastTrackInterviewSource`. A Fast Track ticket reads Manual QA as off, and an unattended one reads the Fast Track interview as off.
 
 Ticket read responses expose the resolved values as `effectiveAiQuestionsEnabled` / `effectiveAiQuestionsSource` and `effectiveAiQuestionWindow` / `effectiveAiQuestionWindowSource`, alongside the equivalent Manual QA fields. The source is `ticket`, `project`, or `profile`. Once a ticket has started, these read from the columns frozen at Start rather than from current settings, and a ticket that started before these settings existed resolves to off.
 
