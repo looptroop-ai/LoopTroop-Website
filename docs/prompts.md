@@ -1948,7 +1948,7 @@ Create a short Beads breakdown that implements this ticket directly. There is no
   - tests — bead-scoped tests (targeted unit/integration tests for this bead only, not the full suite).
   - testCommands — exact commands to run appropriate bead-scoped checks; may be empty.
   - testCommandReason — required only when testCommands is empty; explains why no appropriate automated command exists.
-3. Requirement Coverage: Every requirement in the ticket description and every answered interview question must be covered by at least one bead. For a skipped question, choose the simplest option consistent with the ticket.
+3. Requirement Coverage: Every requirement in the ticket description and every answered interview question must be covered by at least one bead. For a skipped question, follow the note under `## Why These Questions Were Skipped` if the person left one, and otherwise choose the simplest option consistent with the ticket.
 4. Context Guidance Contract: Write `contextGuidance` as an object with an explicit `patterns` list and an explicit `anti_patterns` list. Each must contain at least one entry.
 5. Dependency Ordering: List beads in dependency order. They run one after another in the order listed.
 6. Test Specificity: Each bead's `tests` must verify that bead alone.

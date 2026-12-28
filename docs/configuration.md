@@ -466,7 +466,7 @@ Fast Track is a short workflow for small changes. There is no model council and 
 | PRD | Skipped. |
 | Bead plan | The main implementer writes it from the ticket, the relevant files and your answers. No council vote, refinement, coverage check or expansion step, so beads list no target files. |
 | Approving Blueprint | You approve the plan. |
-| Approving Workspace Setup | LoopTroop approves a plan that passed validation and records `fast_track` as the approver. A plan that failed waits for you, and so does one you took back to edit or one that comes back after three approvals. |
+| Approving Workspace Setup | LoopTroop approves a plan that passed validation and records `fast_track` as the approver. A plan that failed waits for you, and so does one you took back to edit or one that comes back after three approvals. The check covers the plan's format and the files it asks to copy. It does not judge what the setup commands do. |
 | Coding, final testing, delivery, Reviewing Pull Request | Same as usual. |
 | Manual QA | Off. |
 
@@ -485,7 +485,7 @@ The setting cannot be changed after **Start**.
 **Type:** On / Off  
 **Default:** On (`fastTrackInterviewEnabled: true`)
 
-It only applies to Fast Track tickets. With it On, the main implementer asks up to five questions before planning. With it Off, the plan is written from the ticket description and the relevant files alone. Unattended mode turns it Off, because it would skip every question anyway.
+It only applies to Fast Track tickets. With it On, the main implementer asks up to five questions before planning, and a note you leave on a question you skip goes to the model that writes the plan. With it Off, the plan is written from the ticket description and the relevant files alone. Unattended mode turns it Off, because it would skip every question anyway.
 
 ## Manual QA
 
